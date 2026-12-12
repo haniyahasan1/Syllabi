@@ -1,0 +1,48 @@
+# Local development services. `make dev` starts these, then runs the API and web app on the host.
+# Ports bind to 127.0.0.1 only, so nothing is exposed to the rest of your network.
+
+services:
+  postgres:
+    # Official Postgres 16 image with the pgvector extension preinstalled.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: syllabi
+      POSTGRES_PASSWORD: syllabi # local-only credential; prod uses Secrets Manager
+      POSTGRES_DB: syllabi
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U syllabi -d syllabi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    # Backs the token-bucket rate limiter locally (DynamoDB replaces it on Lambda).
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  localstack:
+    # Fakes S3 (PDF storage) and SES (sign-in emails) so dev never touches real AWS.
+    image: localstack/localstack:4.0
+    environment:
+      SERVICES: s3,ses
+    ports: ["127.0.0.1:4566:4566"]
+    volumes:
+      - ./docker/localstack-init.sh:/etc/localstack/init/ready.d/init.sh:ro
+    healthcheck:
+      # Healthy only once the init script has run and the bucket exists.
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket syllabi-uploads-dev"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  pgdata:

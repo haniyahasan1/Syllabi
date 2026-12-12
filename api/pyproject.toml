@@ -1,0 +1,46 @@
+[project]
+name = "syllabi-api"
+version = "0.1.0"
+description = "Syllabi API: auth, documents, ask (RAG), deadline extraction"
+requires-python = ">=3.12,<3.13"   # pinned to match the AWS Lambda Python 3.12 runtime
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic-settings>=2.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx2>=2.18.1",     # required by FastAPI's TestClient
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.uv]
+package = false   # an app, not a library: no build step needed
+
+# --- pytest ---
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+# --- ruff: lint + format ---
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: errors, I: import order, B: bug-prone patterns, UP: modern syntax,
+# S: security (bandit), PERF: performance anti-patterns, SIM: simplifications
+select = ["E", "F", "I", "B", "UP", "S", "PERF", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]   # assert is how pytest works
+
+# --- mypy: strict typing everywhere ---
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]

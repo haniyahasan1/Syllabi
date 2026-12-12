@@ -1,0 +1,39 @@
+# Syllabi developer commands. Run `make help` to list them.
+.DEFAULT_GOAL := help
+.PHONY: help setup services dev down test lint format eval
+
+help: ## List available commands
+	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
+
+setup: ## Install Python and Node dependencies, create .env if missing
+	@test -f .env || cp .env.example .env
+	cd api && uv sync
+	cd web && npm install
+
+services: ## Start Postgres, Redis and LocalStack and wait until healthy
+	docker compose up -d --wait
+
+dev: setup services ## Start everything: services, API on :8000, web on :5173
+	@echo "API → http://localhost:8000/health   Web → http://localhost:5173   (Ctrl-C to stop)"
+	@# Run API and web in parallel; `kill 0` stops both when you press Ctrl-C.
+	@trap 'kill 0' INT TERM EXIT; \
+	  (cd api && uv run uvicorn app.main:app --reload --port 8000) & \
+	  (cd web && npm run dev) & \
+	  wait
+
+down: ## Stop the Docker services (data volumes are kept)
+	docker compose down
+
+test: ## Run API and web tests
+	cd api && uv run pytest
+	cd web && npm test
+
+lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
+	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
+	cd web && npm run typecheck
+
+format: ## Auto-fix lint issues and format Python code
+	cd api && uv run ruff check --fix . && uv run ruff format .
+
+eval: ## Answer and extraction quality report (implemented in Milestone 7)
+	@echo "No evals yet: the evaluation suite is built in Milestone 7."
