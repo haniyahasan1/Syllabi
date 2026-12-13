@@ -5,10 +5,10 @@ import time
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.ask.answerer import AnswerUnavailable, ModelAnswer
+from app.ask.answerer import AnswerUnavailable
 from app.ask.cache import cache_key, document_set_fingerprint
-from app.ask.citations import NOT_FOUND_ANSWER, ground
-from app.ask.retrieval import retrieve
+from app.ask.citations import NOT_FOUND_ANSWER
+from app.ask.pipeline import answer_question
 from app.ask.schemas import AskIn, AskOut, CitationOut
 from app.deps import (
     AnswerCacheDep,
@@ -65,21 +65,14 @@ def ask(
         )
         return hit.model_copy(update={"cached": True})
 
-    # 4. Embed once, then one index search for the top 5 chunks.
+    # 4-5. Embed, retrieve the top 5 chunks, ask Claude, validate its citations.
     try:
-        query_vector = embedder.embed_query(body.question)
-    except EmbeddingError as exc:
-        raise _BUSY from exc
-    sources = retrieve(db, user_id, query_vector, course=body.course)
-    # End the transaction now, so the pooled DB connection isn't held during the model call.
-    db.commit()
-
-    # 5. Ask Claude with only those chunks and the question, then validate its citations.
-    try:
-        result = answerer.answer(body.question, sources) if sources else ModelAnswer([])
-    except AnswerUnavailable as exc:
+        result = answer_question(
+            db, user_id, body.question, body.course, embedder=embedder, answerer=answerer
+        )
+    except (EmbeddingError, AnswerUnavailable) as exc:
         raise _BUSY from exc  # not cached, so the next try calls the model again
-    grounded = ground(result, sources)
+    grounded = result.answer
 
     out = AskOut(
         answer=grounded.answer,
@@ -100,7 +93,7 @@ def ask(
     cache.set(key, out)
     _log(
         started,
-        sources=len(sources),
+        sources=result.sources,
         found=out.found,
         citations=len(out.citations),
         rejected=grounded.rejected,

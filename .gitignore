@@ -33,3 +33,6 @@ cdk.out/
 
 # --- Browser tests ---
 web/e2e/.generated/
+
+# --- Eval run outputs (the summary table lives in README.md) ---
+evals/results/

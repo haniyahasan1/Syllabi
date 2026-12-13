@@ -1,9 +1,9 @@
 # Syllabi developer commands. Run `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev down test e2e lint format eval
+.PHONY: help setup services migrate dev down test e2e lint format eval eval-readme
 
 help: ## List available commands
-	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
 setup: ## Install Python and Node dependencies, create .env if missing
 	@test -f .env || cp .env.example .env
@@ -31,6 +31,8 @@ down: ## Stop the Docker services (data volumes are kept)
 
 test: services ## Run API, MCP server and web tests (API tests use the Docker services)
 	cd api && uv run pytest
+	cd evals && ../api/.venv/bin/python -m pytest -q -p no:cacheprovider .
+	cd api && uv run python ../evals/run.py --fake > /dev/null  # the eval harness runs end to end (free)
 	cd mcp && uv run pytest
 	cd web && npm test
 
@@ -38,13 +40,17 @@ e2e: services ## Browser test of the first session (own ports, DB, bucket and qu
 	cd web && npx playwright test
 
 lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
-	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests migrations
+	cd api && uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run mypy app tests migrations
+	cd api && MYPYPATH=../evals uv run mypy ../evals
 	cd mcp && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 	cd web && npm run typecheck
 
 format: ## Auto-fix lint issues and format Python code
-	cd api && uv run ruff check --fix . && uv run ruff format .
+	cd api && uv run ruff check --fix . ../evals && uv run ruff format . ../evals
 	cd mcp && uv run ruff check --fix . && uv run ruff format .
 
-eval: ## Answer and extraction quality report (implemented in Milestone 7)
-	@echo "No evals yet: the evaluation suite is built in Milestone 7."
+eval: services ## Answer + extraction quality with real Claude/Voyage (~$2-3); fails below thresholds
+	cd api && uv run python ../evals/run.py
+
+eval-readme: services ## Run the eval and update the results table in README.md
+	cd api && uv run python ../evals/run.py --write-readme
