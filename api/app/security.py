@@ -81,3 +81,16 @@ def new_refresh_token() -> tuple[str, str]:
 def hash_refresh_token(token: str) -> str:
     # A plain SHA-256 is enough here: a 256-bit random token can't be brute-forced.
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# --- personal access tokens (MCP server): long-lived, random, stored only as a hash ---
+
+# A label, not a secret: makes tokens recognisable in config files and to secret scanners.
+ACCESS_TOKEN_PREFIX = "syl_"  # noqa: S105
+_DISPLAY_CHARS = 12  # "syl_" + 8 random characters: enough to tell tokens apart in a list
+
+
+def new_personal_token() -> tuple[str, str, str]:
+    """Return (token shown once to the user, hash for the database, display prefix)."""
+    token = ACCESS_TOKEN_PREFIX + secrets.token_urlsafe(32)  # 256 bits of randomness
+    return token, hash_refresh_token(token), token[:_DISPLAY_CHARS]

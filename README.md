@@ -15,11 +15,15 @@ make dev               # Postgres, Redis, LocalStack, API (:8000), web (:5173)
 
 Check the API: `curl http://localhost:8000/health` → `{"status":"ok"}`
 
+## Use it from Claude Desktop
+
+The [MCP server](mcp/README.md) lets Claude Desktop search your syllabi and list your deadlines (read-only). Create an access token in **Settings → Connect Claude Desktop** and follow [mcp/README.md](mcp/README.md).
+
 ## Other commands
 
 | Command | What it does |
 |---|---|
-| `make test` | Run all API and web unit tests |
+| `make test` | Run all API, MCP server and web unit tests |
 | `make e2e` | Browser test of the whole first session (Playwright, no AI cost) |
 | `make lint` | ruff, mypy --strict, and TypeScript type-check |
 | `make format` | Auto-format Python code |

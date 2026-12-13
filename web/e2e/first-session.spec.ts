@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { OUTBOX, SYLLABUS_PDF } from "./env";
+import { API_PORT, OUTBOX, SYLLABUS_PDF } from "./env";
 
 function latestCode(maskedEmail: string): string | undefined {
   const lines = readFileSync(OUTBOX, "utf-8").trim().split("\n").filter(Boolean);
@@ -70,4 +70,25 @@ test("first session: sign in, upload, confirm a deadline, ask, open a citation",
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByText("Signed in as maya@example.edu")).toBeVisible();
   await expectAccessible(page, "settings");
+
+  // 6. Milestone 6: create an access token for Claude Desktop, use it the way the MCP server
+  //    does (straight against the API), then revoke it and check it is refused.
+  await page.getByRole("button", { name: "Create token" }).click();
+  const token = await page.getByLabel(/Access token for/).inputValue();
+  expect(token).toMatch(/^syl_/);
+  await expectAccessible(page, "settings with a new token");
+
+  const mcpDeadlines = (t: string) =>
+    page.request.get(`http://localhost:${API_PORT}/mcp/deadlines`, {
+      headers: { Authorization: `Bearer ${t}` },
+      params: { from_date: "2000-01-01", to_date: "2100-12-31" },
+    });
+  const before = await mcpDeadlines(token);
+  expect(before.status()).toBe(200);
+  expect((await before.json()).items.map((d: { title: string }) => d.title)).toContain("Essay 1");
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Revoke Claude Desktop" }).click();
+  await expect(page.getByText("No access tokens yet.")).toBeVisible();
+  expect((await mcpDeadlines(token)).status()).toBe(401);
 });

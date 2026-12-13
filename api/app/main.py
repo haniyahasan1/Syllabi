@@ -12,7 +12,9 @@ from app.auth.router import router as auth_router
 from app.deadlines.router import router as deadlines_router
 from app.documents.router import router as documents_router
 from app.extraction.router import router as extraction_router
+from app.mcp_api.router import router as mcp_router
 from app.ratelimit import RateLimitExceeded
+from app.tokens.router import router as tokens_router
 
 app = FastAPI(title="Syllabi API", version="0.1.0")
 app.include_router(auth_router)
@@ -21,6 +23,8 @@ app.include_router(ask_router)
 app.include_router(extraction_router)
 app.include_router(deadlines_router)
 app.include_router(account_router)
+app.include_router(tokens_router)
+app.include_router(mcp_router)
 
 
 @app.middleware("http")

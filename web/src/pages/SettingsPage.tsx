@@ -1,10 +1,11 @@
-// Settings: who is signed in, download all data, delete the account, sign out.
+// Settings: who is signed in, Claude Desktop tokens, download all data, delete the account.
 
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, downloadFile } from "../api/client";
 import { useMe } from "../api/hooks";
 import { useAuth } from "../auth/AuthProvider";
+import { AccessTokens } from "../components/AccessTokens";
 import { ErrorNotice } from "../components/Notice";
 
 export function SettingsPage() {
@@ -38,6 +39,8 @@ export function SettingsPage() {
           Sign out
         </button>
       </div>
+
+      <AccessTokens />
 
       <div className="card stack">
         <h2>Your data</h2>

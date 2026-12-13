@@ -70,3 +70,18 @@ export interface TokenOut {
   access_token: string;
   expires_in: number;
 }
+
+/** A personal access token for the MCP server, as listed in Settings (never the token itself). */
+export interface PersonalToken {
+  id: string;
+  name: string;
+  prefix: string; // first characters, e.g. "syl_AbCd1234"
+  created_at: string; // ISO timestamps
+  expires_at: string;
+  last_used_at: string | null;
+}
+
+/** Returned once, at creation: the only time the full token is ever sent. */
+export interface CreatedPersonalToken extends PersonalToken {
+  token: string;
+}

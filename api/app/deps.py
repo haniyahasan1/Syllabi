@@ -5,6 +5,7 @@ Tests swap these out via app.dependency_overrides.
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Annotated
 
@@ -13,6 +14,7 @@ import redis
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mypy_boto3_s3 import S3Client
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.ai_fakes import FakeAnswerer
@@ -21,14 +23,15 @@ from app.ask.answerer import Answerer, ClaudeAnswerer
 from app.ask.cache import AnswerCache, RedisAnswerCache
 from app.aws import dynamodb_client, s3_client, ses_client, sqs_client
 from app.config import get_settings
-from app.db import user_session
+from app.db import get_db, user_session
 from app.email import ConsoleEmailSender, EmailSender, FileEmailSender, SesEmailSender
 from app.embeddings import Embedder, get_embedder
 from app.extraction.queue import ExtractionQueue, SqsExtractionQueue
+from app.models import AccessToken
 from app.ratelimit import RateLimiter
 from app.ratelimit.dynamodb_backend import DynamoDBRateLimiter
 from app.ratelimit.redis_backend import RedisRateLimiter
-from app.security import decode_access_token
+from app.security import ACCESS_TOKEN_PREFIX, decode_access_token, hash_refresh_token
 
 
 @lru_cache
@@ -79,6 +82,54 @@ def get_current_user_id(
         raise _UNAUTHORIZED from exc
 
 
+# --- personal access tokens: accepted ONLY by the read-only /mcp endpoints ---
+
+_BAD_PERSONAL_TOKEN = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="This access token is invalid, expired or was revoked. Create a new one in Settings.",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+# Recording every use would turn each MCP read into a write; once a minute is plenty for
+# the "last used" column in Settings.
+_LAST_USED_GRANULARITY = timedelta(minutes=1)
+
+
+def get_token_user_id(
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    db: Annotated[Session, Depends(get_db)],
+) -> uuid.UUID:
+    """The owner of the `Authorization: Bearer syl_...` token.
+
+    Checked against the database on every request (unlike the 15-minute JWTs), so revoking
+    a token takes effect immediately. One unique-index lookup, O(log n); at most one small
+    UPDATE a minute per token.
+    """
+    if creds is None or not creds.credentials.startswith(ACCESS_TOKEN_PREFIX):
+        raise _BAD_PERSONAL_TOKEN  # includes web-app JWTs: sessions can't call /mcp
+    now = datetime.now(UTC)
+    row = db.execute(
+        select(AccessToken.id, AccessToken.user_id, AccessToken.last_used_at).where(
+            AccessToken.token_hash == hash_refresh_token(creds.credentials),
+            AccessToken.expires_at > now,
+        )
+    ).first()
+    if row is None:
+        raise _BAD_PERSONAL_TOKEN  # unknown, revoked (deleted) or expired: same answer
+    token_id, user_id, last_used = row
+    if last_used is None or now - last_used >= _LAST_USED_GRANULARITY:
+        db.execute(update(AccessToken).where(AccessToken.id == token_id).values(last_used_at=now))
+    db.commit()  # ends the transaction, so the connection isn't held for the whole request
+    return user_id
+
+
+def get_token_user_db(
+    user_id: Annotated[uuid.UUID, Depends(get_token_user_id)],
+) -> Iterator[Session]:
+    """Like get_user_db, for token requests: row-level security scoped to the token's owner."""
+    with user_session(user_id) as session:
+        yield session
+
+
 def get_s3() -> S3Client:
     return s3_client()
 
@@ -127,3 +178,5 @@ EmbedderDep = Annotated[Embedder, Depends(get_embedder_dep)]
 AnswererDep = Annotated[Answerer, Depends(get_answerer)]
 AnswerCacheDep = Annotated[AnswerCache, Depends(get_answer_cache)]
 ExtractionQueueDep = Annotated[ExtractionQueue, Depends(get_extraction_queue)]
+TokenUserId = Annotated[uuid.UUID, Depends(get_token_user_id)]
+TokenUserDbDep = Annotated[Session, Depends(get_token_user_db)]

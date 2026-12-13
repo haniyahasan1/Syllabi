@@ -4,12 +4,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api, apiFetch, jsonBody } from "./client";
-import type { Answer, CreateDocumentOut, Deadline, Doc, Me, Page } from "./types";
+import type { Answer, CreateDocumentOut, CreatedPersonalToken, Deadline, Doc, Me, Page, PersonalToken } from "./types";
 
 export const keys = {
   me: ["me"] as const,
   documents: ["documents"] as const,
   deadlines: ["deadlines"] as const,
+  tokens: ["tokens"] as const,
 };
 
 /** Follow next_cursor until the last page. O(pages); the API caps a user at 20 documents. */
@@ -143,6 +144,33 @@ export function useDeleteDeadline() {
     mutationFn: (id: string) => api<void>(`/deadlines/${id}`, { method: "DELETE" }),
     onSuccess: (_, id) =>
       client.setQueryData<Deadline[]>(keys.deadlines, (old) => old?.filter((d) => d.id !== id)),
+  });
+}
+
+// --- personal access tokens (Settings -> Connect Claude Desktop) ---
+
+export function useAccessTokens() {
+  // At most 10 active tokens per user, so this is one page in practice.
+  return useQuery({ queryKey: keys.tokens, queryFn: () => fetchAll<PersonalToken>("/tokens?limit=50") });
+}
+
+export function useCreateAccessToken() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api<CreatedPersonalToken>("/tokens", jsonBody("POST", { name })),
+    // Add the new token to the list without a refetch. The full token stays only in the
+    // mutation result (shown once), never in the cached list.
+    onSuccess: ({ token: _secret, ...listed }) =>
+      client.setQueryData<PersonalToken[]>(keys.tokens, (old) => [listed, ...(old ?? [])]),
+  });
+}
+
+export function useRevokeAccessToken() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/tokens/${id}`, { method: "DELETE" }),
+    onSuccess: (_, id) =>
+      client.setQueryData<PersonalToken[]>(keys.tokens, (old) => old?.filter((t) => t.id !== id)),
   });
 }
 

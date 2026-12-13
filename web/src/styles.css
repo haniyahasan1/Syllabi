@@ -121,3 +121,9 @@ button.cite {
   .sidebar ul { grid-auto-flow: column; overflow-x: auto; }
   .content { padding: 1rem; }
 }
+
+/* Settings -> Connect Claude Desktop */
+.token-value { flex: 1; min-width: 16rem; font-family: ui-monospace, monospace; }
+.config-snippet { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; overflow-x: auto; font-size: 0.85rem; margin: 0; }
+.token-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+.token-list li { border-top: 1px solid var(--border); padding-top: 0.75rem; }

@@ -24,7 +24,9 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: "npm run dev",
+      // --bypass-lock: Vite refuses a second dev server per project, but this one has its own
+      // port and API, so it can safely run next to `make dev`.
+      command: "npm run dev -- --bypass-lock",
       url: `http://localhost:${WEB_PORT}`,
       env: { SYLLABI_API_URL: `http://localhost:${API_PORT}`, SYLLABI_WEB_PORT: String(WEB_PORT) },
       reuseExistingServer: false,

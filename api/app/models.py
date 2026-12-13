@@ -84,6 +84,26 @@ class RefreshToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AccessToken(Base):
+    """Personal access tokens for the MCP server (Milestone 6). Read-only by design: they
+    are accepted only by the /mcp endpoints, never by the web app's endpoints."""
+
+    __tablename__ = "access_tokens"
+    # Settings lists a user's tokens newest first: one index range scan.
+    __table_args__ = (Index("ix_access_tokens_user_id_created_at", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=_UUID_DEFAULT)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(60))  # e.g. "Claude Desktop on my laptop"
+    # SHA-256 of the token; the token itself is shown once and never stored. Unique index:
+    # every MCP request finds its token in O(log n).
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(String(16))  # first characters, to recognise it in a list
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (

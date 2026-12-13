@@ -21,3 +21,11 @@ EXTRACT_RERUNS_PER_DOCUMENT = Rule(name="extract", capacity=3, window_seconds=24
 
 # Full data download: 5 per user per hour (it reads every row the user owns).
 EXPORT_PER_USER = Rule(name="export", capacity=5, window_seconds=60 * 60)
+
+# Personal access tokens: 20 created per user per day (on top of a cap of 10 active ones),
+# leaving room to revoke and re-create while setting up a client.
+TOKENS_CREATED_PER_USER = Rule(name="token-create", capacity=20, window_seconds=24 * 60 * 60)
+
+# MCP deadline reads: 120 per user per hour. Cheap queries, but an MCP client is a program
+# that can loop; this stops a runaway client. MCP search uses ASK_PER_USER, shared with /ask.
+MCP_READS_PER_USER = Rule(name="mcp-read", capacity=120, window_seconds=60 * 60)

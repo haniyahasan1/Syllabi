@@ -8,6 +8,7 @@ help: ## List available commands
 setup: ## Install Python and Node dependencies, create .env if missing
 	@test -f .env || cp .env.example .env
 	cd api && uv sync
+	cd mcp && uv sync
 	cd web && npm install
 
 services: ## Start Postgres, Redis and LocalStack and wait until healthy
@@ -28,8 +29,9 @@ dev: setup services migrate ## Start everything: services, API :8000, ingestion 
 down: ## Stop the Docker services (data volumes are kept)
 	docker compose down
 
-test: services ## Run API and web tests (API tests use the Docker services)
+test: services ## Run API, MCP server and web tests (API tests use the Docker services)
 	cd api && uv run pytest
+	cd mcp && uv run pytest
 	cd web && npm test
 
 e2e: services ## Browser test of the first session (own ports, DB, bucket and queue; no AI cost)
@@ -37,10 +39,12 @@ e2e: services ## Browser test of the first session (own ports, DB, bucket and qu
 
 lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
 	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests migrations
+	cd mcp && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 	cd web && npm run typecheck
 
 format: ## Auto-fix lint issues and format Python code
 	cd api && uv run ruff check --fix . && uv run ruff format .
+	cd mcp && uv run ruff check --fix . && uv run ruff format .
 
 eval: ## Answer and extraction quality report (implemented in Milestone 7)
 	@echo "No evals yet: the evaluation suite is built in Milestone 7."

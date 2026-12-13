@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import Select, select, tuple_
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.deadlines.ics import IcsDeadline, build_ics
 from app.deadlines.schemas import DeadlineOut, DeadlinePage, DeadlineUpdate
@@ -41,17 +42,20 @@ def _decode_cursor(cursor: str) -> tuple[date, uuid.UUID]:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid cursor") from exc
 
 
-@router.get("")
-def list_deadlines(
-    user_id: CurrentUserId,
-    db: UserDbDep,
-    from_date: Annotated[date | None, Query(alias="from")] = None,
-    to_date: Annotated[date | None, Query(alias="to")] = None,
+def page_of_deadlines(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    from_date: date | None,
+    to_date: date | None,
     document_id: uuid.UUID | None = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    cursor: str | None = None,
+    limit: int,
+    cursor: str | None,
 ) -> DeadlinePage:
-    # Uses ix_deadlines_user_id_due_date: one range scan. O(log n + limit).
+    """One page of the user's deadlines in date order. Shared by the calendar and MCP.
+
+    Uses ix_deadlines_user_id_due_date: one range scan, O(log n + limit).
+    """
     query = _joined().where(Deadline.user_id == user_id)
     if from_date:
         query = query.where(Deadline.due_date >= from_date)
@@ -69,6 +73,27 @@ def list_deadlines(
     return DeadlinePage(
         items=[DeadlineOut.build(d, course) for d, course in page],
         next_cursor=_encode_cursor(last.due_date, last.id) if last and len(rows) > limit else None,
+    )
+
+
+@router.get("")
+def list_deadlines(
+    user_id: CurrentUserId,
+    db: UserDbDep,
+    from_date: Annotated[date | None, Query(alias="from")] = None,
+    to_date: Annotated[date | None, Query(alias="to")] = None,
+    document_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: str | None = None,
+) -> DeadlinePage:
+    return page_of_deadlines(
+        db,
+        user_id,
+        from_date=from_date,
+        to_date=to_date,
+        document_id=document_id,
+        limit=limit,
+        cursor=cursor,
     )
 
 
