@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # On AWS, S3 invokes the ingestion Lambda directly instead.
     ingest_queue_name: str = "syllabi-ingest-dev"
 
+    # --- answering ---
+    # Optional at startup so tests and ingestion-only processes run without it; /ask returns
+    # 503 if it's missing. Create a key at https://platform.claude.com.
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-opus-5-5"
+
     @model_validator(mode="after")
     def _check_secrets(self) -> Self:
         # HS256 needs a long random key; 32+ chars (e.g. `openssl rand -hex 32`) blocks guessing.

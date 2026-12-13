@@ -17,6 +17,7 @@ dependencies = [
     "email-validator>=2.2",
     "httpx2>=2.18",
     "pypdf>=5.1",
+    "anthropic>=1.0",
 ]
 
 [dependency-groups]

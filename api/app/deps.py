@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
+import anthropic
 import jwt
 import redis
 from fastapi import Depends, HTTPException, status
@@ -15,14 +16,23 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mypy_boto3_s3 import S3Client
 from sqlalchemy.orm import Session
 
+from app.ask.answerer import Answerer, ClaudeAnswerer
+from app.ask.cache import AnswerCache, RedisAnswerCache
 from app.aws import dynamodb_client, s3_client, ses_client
 from app.config import get_settings
 from app.db import user_session
 from app.email import ConsoleEmailSender, EmailSender, SesEmailSender
+from app.embeddings import Embedder, get_embedder
 from app.ratelimit import RateLimiter
 from app.ratelimit.dynamodb_backend import DynamoDBRateLimiter
 from app.ratelimit.redis_backend import RedisRateLimiter
 from app.security import decode_access_token
+
+
+@lru_cache
+def get_redis() -> redis.Redis:
+    # One connection pool per process, shared by the rate limiter and the answer cache.
+    return redis.Redis.from_url(get_settings().redis_url)
 
 
 @lru_cache
@@ -31,7 +41,7 @@ def get_rate_limiter() -> RateLimiter:
     s = get_settings()
     if s.rate_limit_backend == "dynamodb":
         return DynamoDBRateLimiter(dynamodb_client(), s.dynamodb_rate_limit_table)
-    return RedisRateLimiter(redis.Redis.from_url(s.redis_url))
+    return RedisRateLimiter(get_redis())
 
 
 def get_email_sender() -> EmailSender:
@@ -75,8 +85,42 @@ def get_user_db(user_id: Annotated[uuid.UUID, Depends(get_current_user_id)]) -> 
         yield session
 
 
+def get_embedder_dep() -> Embedder:
+    return get_embedder()
+
+
+@lru_cache
+def build_claude_answerer() -> ClaudeAnswerer:
+    """One SDK client per process (it holds a connection pool)."""
+    s = get_settings()
+    if s.anthropic_api_key is None:
+        raise RuntimeError("ANTHROPIC_API_KEY is not set")
+    client = anthropic.Anthropic(
+        api_key=s.anthropic_api_key.get_secret_value(),
+        timeout=60.0,  # a stuck call must not hold a worker thread forever
+        max_retries=2,  # SDK retries 429/5xx with backoff before we report "busy"
+    )
+    return ClaudeAnswerer(client, s.anthropic_model)
+
+
+def get_answerer() -> Answerer:
+    try:
+        return build_claude_answerer()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Answering is not configured on this server."
+        ) from exc
+
+
+def get_answer_cache() -> AnswerCache:
+    return RedisAnswerCache(get_redis())
+
+
 RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
 EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 CurrentUserId = Annotated[uuid.UUID, Depends(get_current_user_id)]
 S3Dep = Annotated[S3Client, Depends(get_s3)]
 UserDbDep = Annotated[Session, Depends(get_user_db)]
+EmbedderDep = Annotated[Embedder, Depends(get_embedder_dep)]
+AnswererDep = Annotated[Answerer, Depends(get_answerer)]
+AnswerCacheDep = Annotated[AnswerCache, Depends(get_answer_cache)]
