@@ -1,4 +1,4 @@
-"""Limits from the spec's rate-limiting table. Milestone 5 adds extract."""
+"""Limits from the spec's rate-limiting table."""
 
 from app.ratelimit.base import Rule
 
@@ -14,3 +14,7 @@ UPLOADS_PER_USER = Rule(name="upload", capacity=10, window_seconds=24 * 60 * 60)
 
 # Questions: 30 per user per hour caps AI cost (each one = 1 embedding + 1 model call).
 ASK_PER_USER = Rule(name="ask", capacity=30, window_seconds=60 * 60)
+
+# Manual extraction re-runs: 3 per document per day (the automatic run on upload is free).
+# Keyed by user + document, the most expensive AI call in the app.
+EXTRACT_RERUNS_PER_DOCUMENT = Rule(name="extract", capacity=3, window_seconds=24 * 60 * 60)

@@ -92,6 +92,10 @@ class Document(Base):
         UniqueConstraint("id", "user_id"),
         CheckConstraint("status IN ('processing', 'ready', 'failed')", name="status_valid"),
         CheckConstraint(
+            "extraction_status IN ('pending', 'queued', 'running', 'done', 'failed')",
+            name="extraction_status_valid",
+        ),
+        CheckConstraint(
             "page_count IS NULL OR page_count BETWEEN 1 AND 50", name="page_count_range"
         ),
         Index("ix_documents_user_id_created_at", "user_id", "created_at"),  # paginated course list
@@ -107,6 +111,11 @@ class Document(Base):
     page_count: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), server_default=text("'processing'"))
     failure_reason: Mapped[str | None] = mapped_column(String(255))
+    # Deadline extraction (M4): pending -> queued (manual re-run) -> running -> done | failed.
+    extraction_status: Mapped[str] = mapped_column(String(16), server_default=text("'pending'"))
+    # When the current run started; a run "running" for too long is treated as crashed.
+    extraction_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    extraction_error: Mapped[str | None] = mapped_column(String(255))  # shown to the student
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

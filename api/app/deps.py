@@ -8,7 +8,6 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
-import anthropic
 import jwt
 import redis
 from fastapi import Depends, HTTPException, status
@@ -16,13 +15,15 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mypy_boto3_s3 import S3Client
 from sqlalchemy.orm import Session
 
+from app.anthropic_client import AnthropicNotConfigured, get_anthropic_client
 from app.ask.answerer import Answerer, ClaudeAnswerer
 from app.ask.cache import AnswerCache, RedisAnswerCache
-from app.aws import dynamodb_client, s3_client, ses_client
+from app.aws import dynamodb_client, s3_client, ses_client, sqs_client
 from app.config import get_settings
 from app.db import user_session
 from app.email import ConsoleEmailSender, EmailSender, SesEmailSender
 from app.embeddings import Embedder, get_embedder
+from app.extraction.queue import ExtractionQueue, SqsExtractionQueue
 from app.ratelimit import RateLimiter
 from app.ratelimit.dynamodb_backend import DynamoDBRateLimiter
 from app.ratelimit.redis_backend import RedisRateLimiter
@@ -91,22 +92,13 @@ def get_embedder_dep() -> Embedder:
 
 @lru_cache
 def build_claude_answerer() -> ClaudeAnswerer:
-    """One SDK client per process (it holds a connection pool)."""
-    s = get_settings()
-    if s.anthropic_api_key is None:
-        raise RuntimeError("ANTHROPIC_API_KEY is not set")
-    client = anthropic.Anthropic(
-        api_key=s.anthropic_api_key.get_secret_value(),
-        timeout=60.0,  # a stuck call must not hold a worker thread forever
-        max_retries=2,  # SDK retries 429/5xx with backoff before we report "busy"
-    )
-    return ClaudeAnswerer(client, s.anthropic_model)
+    return ClaudeAnswerer(get_anthropic_client(), get_settings().anthropic_model)
 
 
 def get_answerer() -> Answerer:
     try:
         return build_claude_answerer()
-    except RuntimeError as exc:
+    except AnthropicNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Answering is not configured on this server."
         ) from exc
@@ -114,6 +106,11 @@ def get_answerer() -> Answerer:
 
 def get_answer_cache() -> AnswerCache:
     return RedisAnswerCache(get_redis())
+
+
+@lru_cache
+def get_extraction_queue() -> ExtractionQueue:
+    return SqsExtractionQueue(sqs_client(), get_settings().ingest_queue_name)
 
 
 RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
@@ -124,3 +121,4 @@ UserDbDep = Annotated[Session, Depends(get_user_db)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder_dep)]
 AnswererDep = Annotated[Answerer, Depends(get_answerer)]
 AnswerCacheDep = Annotated[AnswerCache, Depends(get_answer_cache)]
+ExtractionQueueDep = Annotated[ExtractionQueue, Depends(get_extraction_queue)]

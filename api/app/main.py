@@ -1,4 +1,4 @@
-"""FastAPI entry point. The extract router arrives in Milestone 5."""
+"""FastAPI entry point."""
 
 import uuid
 from collections.abc import Awaitable, Callable
@@ -8,13 +8,17 @@ from fastapi.responses import JSONResponse
 
 from app.ask.router import router as ask_router
 from app.auth.router import router as auth_router
+from app.deadlines.router import router as deadlines_router
 from app.documents.router import router as documents_router
+from app.extraction.router import router as extraction_router
 from app.ratelimit import RateLimitExceeded
 
 app = FastAPI(title="Syllabi API", version="0.1.0")
 app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(ask_router)
+app.include_router(extraction_router)
+app.include_router(deadlines_router)
 
 
 @app.middleware("http")

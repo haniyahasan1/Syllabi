@@ -39,6 +39,8 @@ class DocumentOut(BaseModel):
     status: Literal["processing", "ready", "failed"]
     failure_reason: str | None
     page_count: int | None
+    extraction_status: Literal["pending", "queued", "running", "done", "failed"]
+    extraction_error: str | None
     created_at: datetime
 
 

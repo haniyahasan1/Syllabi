@@ -1,4 +1,7 @@
-"""Local ingestion worker: reads S3 upload events from SQS and indexes the PDFs.
+"""Local worker: indexes uploaded PDFs, then extracts their deadlines.
+
+Two kinds of SQS message arrive: S3 upload events (index the PDF, then run the one
+automatic extraction) and {"type": "extract"} jobs queued by a manual re-run.
 
 On AWS, S3 invokes the ingestion Lambda directly (lambda_handler.py). Locally and on
 Kubernetes there's no Lambda, so LocalStack S3 sends the same events to an SQS queue and
@@ -16,9 +19,13 @@ from typing import Any
 from mypy_boto3_s3 import S3Client
 from mypy_boto3_sqs import SQSClient
 
+from app.anthropic_client import AnthropicNotConfigured
 from app.aws import s3_client, sqs_client
 from app.config import get_settings
 from app.embeddings import Embedder, get_embedder
+from app.extraction.agent import ExtractionModel, build_claude_extraction_model
+from app.extraction.queue import parse_job
+from app.extraction.service import run_extraction
 from app.ingestion.events import document_ids_from_event
 from app.ingestion.pipeline import ingest_document
 
@@ -26,10 +33,29 @@ logger = logging.getLogger("syllabi.ingestion")
 
 
 def process_event(
-    event: Mapping[str, Any], *, s3: S3Client, bucket: str, embedder: Embedder
+    event: Mapping[str, Any],
+    *,
+    s3: S3Client,
+    bucket: str,
+    embedder: Embedder,
+    extractor: ExtractionModel | None = None,
 ) -> None:
+    """Handle one message. `extractor=None` skips extraction (e.g. no Claude key in dev)."""
+    if event.get("type") == "extract":
+        job = parse_job(event)
+        if job is None:
+            logger.warning("ignored malformed extract message")
+            return
+        if extractor is not None:
+            run_extraction(
+                job.user_id, job.document_id, model=extractor, automatic=False, term=job.term
+            )
+        return
     for user_id, document_id in document_ids_from_event(event):
         ingest_document(user_id, document_id, s3=s3, bucket=bucket, embedder=embedder)
+        if extractor is not None:
+            # The one automatic run; a no-op unless the document just became Ready.
+            run_extraction(user_id, document_id, model=extractor, automatic=True)
 
 
 def poll_once(
@@ -58,10 +84,18 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
     sqs, s3, embedder = sqs_client(), s3_client(), get_embedder()
+    extractor: ExtractionModel | None
+    try:
+        extractor = build_claude_extraction_model()
+    except AnthropicNotConfigured:
+        extractor = None
+        logger.warning("ANTHROPIC_API_KEY is not set: deadlines will not be extracted")
     queue_url = sqs.get_queue_url(QueueName=settings.ingest_queue_name)["QueueUrl"]
 
     def handle(event: dict[str, Any]) -> None:
-        process_event(event, s3=s3, bucket=settings.s3_bucket, embedder=embedder)
+        process_event(
+            event, s3=s3, bucket=settings.s3_bucket, embedder=embedder, extractor=extractor
+        )
 
     logger.info("ingestion worker listening on %s", settings.ingest_queue_name)
     while True:
