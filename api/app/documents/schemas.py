@@ -60,3 +60,8 @@ class CreateDocumentOut(BaseModel):
 class DocumentPage(BaseModel):
     items: list[DocumentOut]
     next_cursor: str | None  # pass back as ?cursor= for the next page; null on the last page
+
+
+class PdfLink(BaseModel):
+    url: str
+    expires_in: int  # seconds

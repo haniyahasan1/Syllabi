@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from app.account.router import router as account_router
 from app.ask.router import router as ask_router
 from app.auth.router import router as auth_router
 from app.deadlines.router import router as deadlines_router
@@ -19,6 +20,7 @@ app.include_router(documents_router)
 app.include_router(ask_router)
 app.include_router(extraction_router)
 app.include_router(deadlines_router)
+app.include_router(account_router)
 
 
 @app.middleware("http")

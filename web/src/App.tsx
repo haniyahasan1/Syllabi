@@ -1,29 +1,52 @@
-import { useEffect, useState } from "react";
+// App root: data cache, session, and the routes for the four screens plus sign-in.
 
-type ApiStatus = "checking" | "ok" | "down";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { Navigate, RouterProvider, createBrowserRouter } from "react-router";
+import { ApiError } from "./api/client";
+import { AuthProvider } from "./auth/AuthProvider";
+import { Layout } from "./components/Layout";
+import { AskPage } from "./pages/AskPage";
+import { CalendarPage } from "./pages/CalendarPage";
+import { CoursesPage } from "./pages/CoursesPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SignInPage } from "./pages/SignInPage";
 
-// Placeholder screen for Milestone 0: proves the web app can reach the API through the Vite proxy.
-// The real Sign in / Courses / Ask / Calendar / Settings screens arrive in Milestone 5.
+const router = createBrowserRouter([
+  { path: "/signin", element: <SignInPage /> },
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Navigate to="/courses" replace /> },
+      { path: "courses", element: <CoursesPage /> },
+      { path: "ask", element: <AskPage /> },
+      { path: "calendar", element: <CalendarPage /> },
+      { path: "settings", element: <SettingsPage /> },
+    ],
+  },
+  { path: "*", element: <Navigate to="/courses" replace /> },
+]);
+
+export function makeQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // Never retry client errors (4xx incl. 429): retrying a rate-limited call makes it worse.
+        retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+      },
+      mutations: { retry: false },
+    },
+  });
+}
+
 export function App() {
-  const [status, setStatus] = useState<ApiStatus>("checking");
-
-  useEffect(() => {
-    // AbortController cancels the request if the component unmounts (avoids state updates after unmount).
-    const controller = new AbortController();
-    fetch("/api/health", { signal: controller.signal })
-      .then((res) => setStatus(res.ok ? "ok" : "down"))
-      .catch((err: unknown) => {
-        if (!(err instanceof DOMException && err.name === "AbortError")) setStatus("down");
-      });
-    return () => controller.abort();
-  }, []);
-
+  const [queryClient] = useState(makeQueryClient);
   return (
-    <main>
-      <h1>Syllabi</h1>
-      <p>
-        API status: <strong>{status}</strong>
-      </p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

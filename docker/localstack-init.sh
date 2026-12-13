@@ -1,13 +1,13 @@
 #!/bin/bash
 # Runs inside LocalStack once it is ready. Creates everything dev and tests need.
-# Dev and test get separate buckets and queues, so a running dev worker never consumes
-# the upload events that tests are waiting for.
+# Dev, test and e2e (the browser test) get separate buckets and queues, so a running dev
+# worker never consumes the upload events that tests are waiting for.
 set -euo pipefail
 
 ACCOUNT=000000000000
 REGION=us-east-1
 
-for ENV in dev test; do
+for ENV in dev test e2e; do
   BUCKET="syllabi-uploads-$ENV"
   QUEUE="syllabi-ingest-$ENV"
 
@@ -38,14 +38,19 @@ for ENV in dev test; do
 done
 
 # The browser uploads straight to S3 from the web app's origin, so the bucket must allow it.
-awslocal s3api put-bucket-cors --bucket syllabi-uploads-dev --cors-configuration '{
-  "CORSRules": [{
-    "AllowedOrigins": ["http://localhost:5173"],
-    "AllowedMethods": ["POST", "GET"],
-    "AllowedHeaders": ["*"],
-    "MaxAgeSeconds": 3000
-  }]
-}'
+# Dev serves the web app on :5173; the end-to-end browser test on :5174.
+cors() {
+  awslocal s3api put-bucket-cors --bucket "$1" --cors-configuration "{
+    \"CORSRules\": [{
+      \"AllowedOrigins\": [\"$2\"],
+      \"AllowedMethods\": [\"POST\", \"GET\"],
+      \"AllowedHeaders\": [\"*\"],
+      \"MaxAgeSeconds\": 3000
+    }]
+  }"
+}
+cors syllabi-uploads-dev http://localhost:5173
+cors syllabi-uploads-e2e http://localhost:5174
 
 awslocal ses verify-email-identity --email-address no-reply@syllabi.local
 

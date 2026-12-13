@@ -17,6 +17,7 @@ from app.documents.schemas import (
     CreateDocumentOut,
     DocumentOut,
     DocumentPage,
+    PdfLink,
     PresignedUpload,
 )
 from app.ingestion.events import upload_key
@@ -142,6 +143,30 @@ def _get_owned(db: UserDbDep, user_id: uuid.UUID, document_id: uuid.UUID) -> Doc
 def get_document(document_id: uuid.UUID, user_id: CurrentUserId, db: UserDbDep) -> DocumentOut:
     # The web app polls this while a card shows "Processing". Primary-key lookup: O(log n).
     return DocumentOut.model_validate(_get_owned(db, user_id, document_id))
+
+
+PDF_LINK_TTL_SECONDS = 5 * 60
+
+
+@router.get("/{document_id}/file")
+def get_document_file(
+    document_id: uuid.UUID, user_id: CurrentUserId, db: UserDbDep, s3: S3Dep
+) -> PdfLink:
+    """A short-lived link the PDF viewer loads straight from S3 (no file bytes pass through
+    the API). Anyone holding the link can read the file until it expires, hence 5 minutes."""
+    doc = _get_owned(db, user_id, document_id)
+    if doc.status != "ready":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This document isn't ready yet.")
+    url = s3.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": get_settings().s3_bucket,
+            "Key": doc.s3_key,
+            "ResponseContentType": "application/pdf",
+        },
+        ExpiresIn=PDF_LINK_TTL_SECONDS,
+    )
+    return PdfLink(url=url, expires_in=PDF_LINK_TTL_SECONDS)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

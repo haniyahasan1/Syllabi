@@ -1,6 +1,6 @@
 # Syllabi developer commands. Run `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev down test lint format eval
+.PHONY: help setup services migrate dev down test e2e lint format eval
 
 help: ## List available commands
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ down: ## Stop the Docker services (data volumes are kept)
 test: services ## Run API and web tests (API tests use the Docker services)
 	cd api && uv run pytest
 	cd web && npm test
+
+e2e: services ## Browser test of the first session (own ports, DB, bucket and queue; no AI cost)
+	cd web && npx playwright test
 
 lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
 	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests migrations

@@ -35,7 +35,9 @@ class Settings(BaseSettings):
     login_code_max_attempts: int = 5
 
     # --- pluggable backends ---
-    email_backend: Literal["console", "ses"] = "console"
+    # console/file are for development and tests only; production must use ses.
+    email_backend: Literal["console", "file", "ses"] = "console"
+    email_outbox_path: Path = Path("/tmp/syllabi-outbox.jsonl")  # noqa: S108  (dev/test only)
     rate_limit_backend: Literal["redis", "dynamodb"] = "redis"
     dynamodb_rate_limit_table: str = "syllabi-rate-limits-dev"
 
@@ -53,12 +55,20 @@ class Settings(BaseSettings):
     # 503 if it's missing. Create a key at https://platform.claude.com.
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-opus-5-5"
+    # "fake" swaps Claude for simple offline stand-ins (dev without a key, browser tests).
+    ai_backend: Literal["claude", "fake"] = "claude"
 
     @model_validator(mode="after")
     def _check_secrets(self) -> Self:
         # HS256 needs a long random key; 32+ chars (e.g. `openssl rand -hex 32`) blocks guessing.
         if len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
+        if self.app_env == "prod":
+            # Dev conveniences that would be unsafe or meaningless in production.
+            if self.ai_backend != "claude":
+                raise ValueError("AI_BACKEND must be 'claude' in production")
+            if self.email_backend == "file":
+                raise ValueError("EMAIL_BACKEND=file is not allowed in production")
         return self
 
     @property

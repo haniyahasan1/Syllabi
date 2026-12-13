@@ -19,7 +19,8 @@ Check the API: `curl http://localhost:8000/health` → `{"status":"ok"}`
 
 | Command | What it does |
 |---|---|
-| `make test` | Run all tests |
+| `make test` | Run all API and web unit tests |
+| `make e2e` | Browser test of the whole first session (Playwright, no AI cost) |
 | `make lint` | ruff, mypy --strict, and TypeScript type-check |
 | `make format` | Auto-format Python code |
 | `make eval` | Answer and extraction quality report (Milestone 7) |

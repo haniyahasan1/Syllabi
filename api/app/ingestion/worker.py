@@ -19,6 +19,7 @@ from typing import Any
 from mypy_boto3_s3 import S3Client
 from mypy_boto3_sqs import SQSClient
 
+from app.ai_fakes import FakeExtractor
 from app.anthropic_client import AnthropicNotConfigured
 from app.aws import s3_client, sqs_client
 from app.config import get_settings
@@ -86,7 +87,9 @@ def main() -> None:
     sqs, s3, embedder = sqs_client(), s3_client(), get_embedder()
     extractor: ExtractionModel | None
     try:
-        extractor = build_claude_extraction_model()
+        extractor = (
+            FakeExtractor() if settings.ai_backend == "fake" else build_claude_extraction_model()
+        )
     except AnthropicNotConfigured:
         extractor = None
         logger.warning("ANTHROPIC_API_KEY is not set: deadlines will not be extracted")

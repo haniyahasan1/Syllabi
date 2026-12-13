@@ -18,3 +18,6 @@ ASK_PER_USER = Rule(name="ask", capacity=30, window_seconds=60 * 60)
 # Manual extraction re-runs: 3 per document per day (the automatic run on upload is free).
 # Keyed by user + document, the most expensive AI call in the app.
 EXTRACT_RERUNS_PER_DOCUMENT = Rule(name="extract", capacity=3, window_seconds=24 * 60 * 60)
+
+# Full data download: 5 per user per hour (it reads every row the user owns).
+EXPORT_PER_USER = Rule(name="export", capacity=5, window_seconds=60 * 60)

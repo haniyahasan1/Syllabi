@@ -30,3 +30,6 @@ cdk.out/
 .vscode/
 .idea/
 .DS_Store
+
+# --- Browser tests ---
+web/e2e/.generated/

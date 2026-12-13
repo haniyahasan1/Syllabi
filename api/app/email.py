@@ -1,5 +1,8 @@
 """Sending sign-in codes: printed to the console in dev, sent with Amazon SES in production."""
 
+import json
+import threading
+from pathlib import Path
 from typing import Protocol
 
 from mypy_boto3_ses import SESClient
@@ -20,6 +23,22 @@ class ConsoleEmailSender:
 
     def send_login_code(self, email: str, code: str) -> None:
         print(f"[dev email] sign-in code for {mask_email(email)}: {code}", flush=True)
+
+
+class FileEmailSender:
+    """Dev/test only: appends {"to": masked address, "code"} lines to a file.
+
+    The end-to-end browser test reads its sign-in code from here. Refused in production.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lock = threading.Lock()  # API worker threads may send at the same time
+
+    def send_login_code(self, email: str, code: str) -> None:
+        line = json.dumps({"to": mask_email(email), "code": code})
+        with self._lock, self._path.open("a", encoding="utf-8") as outbox:
+            outbox.write(line + "\n")
 
 
 class SesEmailSender:

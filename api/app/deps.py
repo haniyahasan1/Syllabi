@@ -15,13 +15,14 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mypy_boto3_s3 import S3Client
 from sqlalchemy.orm import Session
 
+from app.ai_fakes import FakeAnswerer
 from app.anthropic_client import AnthropicNotConfigured, get_anthropic_client
 from app.ask.answerer import Answerer, ClaudeAnswerer
 from app.ask.cache import AnswerCache, RedisAnswerCache
 from app.aws import dynamodb_client, s3_client, ses_client, sqs_client
 from app.config import get_settings
 from app.db import user_session
-from app.email import ConsoleEmailSender, EmailSender, SesEmailSender
+from app.email import ConsoleEmailSender, EmailSender, FileEmailSender, SesEmailSender
 from app.embeddings import Embedder, get_embedder
 from app.extraction.queue import ExtractionQueue, SqsExtractionQueue
 from app.ratelimit import RateLimiter
@@ -49,6 +50,8 @@ def get_email_sender() -> EmailSender:
     s = get_settings()
     if s.email_backend == "ses":
         return SesEmailSender(ses_client(), s.ses_sender)
+    if s.email_backend == "file":
+        return FileEmailSender(s.email_outbox_path)
     if s.app_env == "prod":
         # Printing codes to logs in production would leak sign-in codes.
         raise RuntimeError("EMAIL_BACKEND=console is not allowed in production")
@@ -96,6 +99,8 @@ def build_claude_answerer() -> ClaudeAnswerer:
 
 
 def get_answerer() -> Answerer:
+    if get_settings().ai_backend == "fake":
+        return FakeAnswerer()
     try:
         return build_claude_answerer()
     except AnthropicNotConfigured as exc:
