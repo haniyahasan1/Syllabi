@@ -352,6 +352,17 @@ def test_fake_ai_and_file_email_are_refused_in_production() -> None:
         Settings(**base, email_backend="file")  # type: ignore[arg-type]
 
 
+def test_pasted_api_keys_are_trimmed() -> None:
+    settings = Settings(
+        jwt_secret="p" * 40,
+        anthropic_api_key="  sk-ant-example\n",
+        voyage_api_key=" \n",
+    )
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == "sk-ant-example"
+    assert settings.voyage_api_key is None  # blank counts as not set
+
+
 def test_fake_answerer_quotes_and_cites_the_best_sentence() -> None:
     sources = [
         Source(1, uuid.uuid4(), "CS 2210", "cs.pdf", 1, "Office hours are on Tuesdays.", 0.1),

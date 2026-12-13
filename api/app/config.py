@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The single .env file lives at the repo root, shared by docker-compose and the API.
@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5-5"
     # "fake" swaps Claude for simple offline stand-ins (dev without a key, browser tests).
     ai_backend: Literal["claude", "fake"] = "claude"
+
+    @field_validator("anthropic_api_key", "voyage_api_key", mode="before")
+    @classmethod
+    def _strip_key(cls, value: object) -> object:
+        # Keys pasted into CI secrets or .env often pick up a trailing newline or space,
+        # which makes every request fail with a confusing error. Empty means "not set".
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @model_validator(mode="after")
     def _check_secrets(self) -> Self:

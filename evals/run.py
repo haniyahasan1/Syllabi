@@ -67,9 +67,11 @@ configure_env(fake="--fake" in sys.argv)
 # ruff: noqa: E402  (the app must be imported after configure_env)
 import uuid
 
+import anthropic
 from alembic import command
 from alembic.config import Config
 from app.ai_fakes import FakeAnswerer, FakeExtractor
+from app.anthropic_client import get_anthropic_client
 from app.ask.answerer import Answerer, AnswerUnavailable
 from app.ask.pipeline import answer_question
 from app.aws import s3_client
@@ -226,6 +228,24 @@ class Report:
         return problems
 
 
+def check_keys(embedder: Embedder) -> None:
+    """Fail in seconds, naming the bad key, instead of deep inside ingestion. One tiny
+    Voyage call and one free token count; nothing is printed except the HTTP status."""
+    try:
+        embedder.embed_query("key check")
+    except EmbeddingError as exc:
+        raise SystemExit(f"Voyage check failed: {exc}. Check VOYAGE_API_KEY.") from exc
+    try:
+        get_anthropic_client().messages.count_tokens(
+            model=get_settings().anthropic_model,
+            messages=[{"role": "user", "content": "key check"}],
+        )
+    except anthropic.APIStatusError as exc:
+        raise SystemExit(
+            f"Claude check failed (HTTP {exc.status_code}). Check ANTHROPIC_API_KEY."
+        ) from exc
+
+
 def run(fake: bool, jobs: int) -> Report:
     started = time.perf_counter()
     if not fake:
@@ -245,6 +265,8 @@ def run(fake: bool, jobs: int) -> Report:
     fresh_database()
     ensure_bucket()
     embedder = get_embedder()
+    if not fake:
+        check_keys(embedder)
     answerer: Answerer = FakeAnswerer() if fake else build_claude_answerer()
     extractor: ExtractionModel = FakeExtractor() if fake else build_claude_extraction_model()
 
