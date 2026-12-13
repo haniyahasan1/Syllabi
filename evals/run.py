@@ -426,5 +426,23 @@ def main() -> None:
     print("Eval passed.")
 
 
+def report_to_ci(message: str) -> None:
+    """On GitHub Actions, also post the failure as an annotation: annotations show on the
+    run's summary page and through the public API, unlike the full log."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::error title=eval::{message}")
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit as exc:
+        if isinstance(exc.code, str):  # our own messages: they name keys, never values
+            report_to_ci(exc.code)
+        elif exc.code:
+            report_to_ci("quality fell below a threshold (see the report in the log)")
+        raise
+    except Exception as exc:
+        # Type and message only. Our errors carry ids and HTTP statuses, never keys or text.
+        report_to_ci(f"{type(exc).__name__}: {exc}")
+        raise
