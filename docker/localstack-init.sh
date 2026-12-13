@@ -1,13 +1,52 @@
 #!/bin/bash
-# Runs inside LocalStack once it is ready: create the private uploads bucket and
-# verify the sender address so SES accepts sign-in emails locally.
+# Runs inside LocalStack once it is ready. Creates everything dev and tests need.
+# Dev and test get separate buckets and queues, so a running dev worker never consumes
+# the upload events that tests are waiting for.
 set -euo pipefail
 
-awslocal s3 mb s3://syllabi-uploads-dev
-# Block all public access, matching the production bucket policy.
-awslocal s3api put-public-access-block --bucket syllabi-uploads-dev \
-  --public-access-block-configuration \
-  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+ACCOUNT=000000000000
+REGION=us-east-1
+
+for ENV in dev test; do
+  BUCKET="syllabi-uploads-$ENV"
+  QUEUE="syllabi-ingest-$ENV"
+
+  # Private bucket: block all public access, matching the production bucket policy.
+  awslocal s3 mb "s3://$BUCKET"
+  awslocal s3api put-public-access-block --bucket "$BUCKET" \
+    --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+  # Ingestion queue. Visibility timeout > worst-case ingestion time, so a message isn't
+  # handed to a second worker while the first is still indexing it.
+  awslocal sqs create-queue --queue-name "$QUEUE" \
+    --attributes VisibilityTimeout=120 > /dev/null
+
+  # Every new PDF under users/ sends an S3 event to the queue: the local stand-in for
+  # production's S3 -> Lambda trigger. The worker reads the same event format either way.
+  awslocal s3api put-bucket-notification-configuration --bucket "$BUCKET" \
+    --notification-configuration "{
+      \"QueueConfigurations\": [{
+        \"QueueArn\": \"arn:aws:sqs:$REGION:$ACCOUNT:$QUEUE\",
+        \"Events\": [\"s3:ObjectCreated:*\"],
+        \"Filter\": {\"Key\": {\"FilterRules\": [
+          {\"Name\": \"prefix\", \"Value\": \"users/\"},
+          {\"Name\": \"suffix\", \"Value\": \".pdf\"}
+        ]}}
+      }]
+    }"
+done
+
+# The browser uploads straight to S3 from the web app's origin, so the bucket must allow it.
+awslocal s3api put-bucket-cors --bucket syllabi-uploads-dev --cors-configuration '{
+  "CORSRules": [{
+    "AllowedOrigins": ["http://localhost:5173"],
+    "AllowedMethods": ["POST", "GET"],
+    "AllowedHeaders": ["*"],
+    "MaxAgeSeconds": 3000
+  }]
+}'
+
 awslocal ses verify-email-identity --email-address no-reply@syllabi.local
 
 # Rate-limit buckets for the DynamoDB backend: one item per bucket, keyed by "pk".

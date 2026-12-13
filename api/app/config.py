@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     rate_limit_backend: Literal["redis", "dynamodb"] = "redis"
     dynamodb_rate_limit_table: str = "syllabi-rate-limits-dev"
 
+    # --- ingestion ---
+    # "fake" gives deterministic offline vectors (tests, or dev without a key).
+    embedding_backend: Literal["voyage", "fake"] = "voyage"
+    voyage_api_key: SecretStr | None = None
+    voyage_model: str = "voyage-3.5"
+    # Local only: LocalStack S3 sends upload events to this SQS queue for the dev worker.
+    # On AWS, S3 invokes the ingestion Lambda directly instead.
+    ingest_queue_name: str = "syllabi-ingest-dev"
+
     @model_validator(mode="after")
     def _check_secrets(self) -> Self:
         # HS256 needs a long random key; 32+ chars (e.g. `openssl rand -hex 32`) blocks guessing.

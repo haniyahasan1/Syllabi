@@ -1,4 +1,4 @@
-"""Limits from the spec's rate-limiting table. Later milestones add ask, upload and extract."""
+"""Limits from the spec's rate-limiting table. Later milestones add ask and extract."""
 
 from app.ratelimit.base import Rule
 
@@ -8,3 +8,6 @@ SIGNIN_CODE_PER_EMAIL = Rule(name="signin-email", capacity=5, window_seconds=15 
 SIGNIN_CODE_PER_IP = Rule(name="signin-ip", capacity=20, window_seconds=60 * 60)
 
 # Code verification (5 attempts per code) is enforced in the database, on the code row itself.
+
+# Uploads: 10 per user per day caps storage and embedding cost.
+UPLOADS_PER_USER = Rule(name="upload", capacity=10, window_seconds=24 * 60 * 60)

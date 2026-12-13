@@ -17,10 +17,16 @@ os.environ.update(
         "EMAIL_BACKEND": "console",
         "RATE_LIMIT_BACKEND": "redis",
         "AWS_ENDPOINT_URL": "http://localhost:4566",
+        # Test bucket/queue are separate from dev's, so a running dev worker can't steal events.
+        "S3_BUCKET": "syllabi-uploads-test",
+        "INGEST_QUEUE_NAME": "syllabi-ingest-test",
+        # Deterministic, offline embeddings: tests never call Voyage or spend tokens.
+        "EMBEDDING_BACKEND": "fake",
     }
 )
 
-from collections.abc import Iterator  # noqa: E402  (imports must follow the env setup above)
+import uuid  # noqa: E402  (imports must follow the env setup above)
+from collections.abc import Callable, Iterator  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
@@ -28,13 +34,18 @@ import redis  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, make_url, text  # noqa: E402
+from mypy_boto3_s3 import S3Client  # noqa: E402
+from sqlalchemy import create_engine, insert, make_url, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.aws import s3_client  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import get_engine, get_sessionmaker  # noqa: E402
 from app.deps import get_email_sender  # noqa: E402
+from app.embeddings import FakeEmbedder  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
+from app.security import create_access_token  # noqa: E402
 
 API_DIR = Path(__file__).resolve().parents[1]
 
@@ -108,3 +119,47 @@ def client(email_sender: FakeEmailSender) -> Iterator[TestClient]:
     with TestClient(app, base_url="https://testserver") as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+# --- users and auth ---
+
+
+def _create_user(email: str) -> uuid.UUID:
+    with get_sessionmaker()() as s:
+        user_id = s.execute(insert(User).values(email=email).returning(User.id)).scalar_one()
+        s.commit()
+    return user_id
+
+
+@pytest.fixture
+def user_id() -> uuid.UUID:
+    return _create_user("maya@example.edu")
+
+
+@pytest.fixture
+def other_user_id() -> uuid.UUID:
+    return _create_user("sam@example.edu")
+
+
+@pytest.fixture
+def auth_headers() -> Callable[[uuid.UUID], dict[str, str]]:
+    """Build an Authorization header for any user id, skipping the email-code flow."""
+
+    def build(uid: uuid.UUID) -> dict[str, str]:
+        return {"Authorization": f"Bearer {create_access_token(uid, get_settings())}"}
+
+    return build
+
+
+# --- storage and embeddings ---
+
+
+@pytest.fixture
+def s3() -> S3Client:
+    return s3_client()
+
+
+@pytest.fixture
+def embedder() -> FakeEmbedder:
+    """A fresh fake per test, so call counts start at zero."""
+    return FakeEmbedder()

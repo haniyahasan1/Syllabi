@@ -30,7 +30,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-EMBEDDING_DIMENSIONS = 1024  # Voyage embedding size (Milestone 2)
+from app.embeddings import EMBEDDING_DIMENSIONS
 
 _UUID_DEFAULT = text("gen_random_uuid()")
 
@@ -122,6 +122,15 @@ class Chunk(Base):
         # Chunks in reading order; also the index for "all chunks of a document" (extraction, M4).
         UniqueConstraint("document_id", "chunk_index"),
         Index("ix_chunks_user_id", "user_id"),
+        # HNSW: an approximate nearest-neighbour graph. Finding the closest chunks takes about
+        # O(log n) hops instead of comparing the question with every chunk (O(n)).
+        # Cosine distance, because Voyage vectors are normalised.
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
         CheckConstraint("page >= 1", name="page_positive"),
     )
 
@@ -130,10 +139,10 @@ class Chunk(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     document_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     chunk_index: Mapped[int] = mapped_column(Integer)
-    page: Mapped[int] = mapped_column(Integer)  # page the chunk starts on, for citations
+    page: Mapped[int] = mapped_column(Integer)  # chunks never span pages, so this is exact
     text: Mapped[str] = mapped_column(Text)
     token_count: Mapped[int] = mapped_column(Integer)
-    # pgvector returns numpy arrays, hence Any. The HNSW index on this column arrives in M2.
+    # pgvector returns numpy arrays, hence Any.
     embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
 
 

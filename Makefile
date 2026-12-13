@@ -16,11 +16,12 @@ services: ## Start Postgres, Redis and LocalStack and wait until healthy
 migrate: ## Apply database migrations to the dev database
 	cd api && uv run alembic upgrade head
 
-dev: setup services migrate ## Start everything: services, API on :8000, web on :5173
+dev: setup services migrate ## Start everything: services, API :8000, ingestion worker, web :5173
 	@echo "API → http://localhost:8000/health   Web → http://localhost:5173   (Ctrl-C to stop)"
-	@# Run API and web in parallel; `kill 0` stops both when you press Ctrl-C.
+	@# Run API, ingestion worker and web in parallel; `kill 0` stops all three on Ctrl-C.
 	@trap 'kill 0' INT TERM EXIT; \
 	  (cd api && uv run uvicorn app.main:app --reload --port 8000) & \
+	  (cd api && uv run python -m app.ingestion.worker) & \
 	  (cd web && npm run dev) & \
 	  wait
 
