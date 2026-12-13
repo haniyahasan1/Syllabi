@@ -30,16 +30,17 @@ services:
       retries: 30
 
   localstack:
-    # Fakes S3 (PDF storage) and SES (sign-in emails) so dev never touches real AWS.
+    # Fakes S3 (PDF storage), SES (sign-in emails) and DynamoDB (Lambda rate-limit backend)
+    # so dev and tests never touch real AWS.
     image: localstack/localstack:4.0
     environment:
-      SERVICES: s3,ses
+      SERVICES: s3,ses,dynamodb
     ports: ["127.0.0.1:4566:4566"]
     volumes:
       - ./docker/localstack-init.sh:/etc/localstack/init/ready.d/init.sh:ro
     healthcheck:
-      # Healthy only once the init script has run and the bucket exists.
-      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket syllabi-uploads-dev"]
+      # Healthy only once the init script has finished (it writes this marker file last).
+      test: ["CMD-SHELL", "test -f /tmp/syllabi-ready"]
       interval: 3s
       timeout: 5s
       retries: 40

@@ -1,11 +1,16 @@
-"""FastAPI entry point. Auth, documents, ask and extract routers arrive in later milestones."""
+"""FastAPI entry point. Documents, ask and extract routers arrive in later milestones."""
 
 import uuid
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+
+from app.auth.router import router as auth_router
+from app.ratelimit import RateLimitExceeded
 
 app = FastAPI(title="Syllabi API", version="0.1.0")
+app.include_router(auth_router)
 
 
 @app.middleware("http")
@@ -18,6 +23,19 @@ async def add_request_id(
     response = await call_next(request)
     response.headers["x-request-id"] = request_id
     return response
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limited(_request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    # Retry-After tells the web app exactly how long to wait ("Try again in 12 minutes").
+    return JSONResponse(
+        status_code=429,
+        content={
+            "detail": "Too many requests. Please try again later.",
+            "retry_after": exc.retry_after_seconds,
+        },
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
 
 
 @app.get("/health")

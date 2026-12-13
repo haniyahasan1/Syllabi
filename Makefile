@@ -1,6 +1,6 @@
 # Syllabi developer commands. Run `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help setup services dev down test lint format eval
+.PHONY: help setup services migrate dev down test lint format eval
 
 help: ## List available commands
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -13,7 +13,10 @@ setup: ## Install Python and Node dependencies, create .env if missing
 services: ## Start Postgres, Redis and LocalStack and wait until healthy
 	docker compose up -d --wait
 
-dev: setup services ## Start everything: services, API on :8000, web on :5173
+migrate: ## Apply database migrations to the dev database
+	cd api && uv run alembic upgrade head
+
+dev: setup services migrate ## Start everything: services, API on :8000, web on :5173
 	@echo "API → http://localhost:8000/health   Web → http://localhost:5173   (Ctrl-C to stop)"
 	@# Run API and web in parallel; `kill 0` stops both when you press Ctrl-C.
 	@trap 'kill 0' INT TERM EXIT; \
@@ -24,12 +27,12 @@ dev: setup services ## Start everything: services, API on :8000, web on :5173
 down: ## Stop the Docker services (data volumes are kept)
 	docker compose down
 
-test: ## Run API and web tests
+test: services ## Run API and web tests (API tests use the Docker services)
 	cd api && uv run pytest
 	cd web && npm test
 
 lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
-	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
+	cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests migrations
 	cd web && npm run typecheck
 
 format: ## Auto-fix lint issues and format Python code

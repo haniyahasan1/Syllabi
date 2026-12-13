@@ -2,7 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal, Self
 
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The single .env file lives at the repo root, shared by docker-compose and the API.
@@ -12,20 +14,47 @@ _REPO_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=_REPO_ROOT_ENV, extra="ignore")
 
-    app_env: str = "dev"  # dev | test | prod
+    app_env: Literal["dev", "test", "prod"] = "dev"
 
     # Local defaults match docker-compose.yml; production values come from Secrets Manager.
     database_url: str = "postgresql://syllabi:syllabi@localhost:5432/syllabi"
     redis_url: str = "redis://localhost:6379/0"
 
-    # LocalStack endpoint in dev; left empty in prod so boto3 talks to real AWS.
+    # LocalStack endpoint in dev; empty in prod so boto3 talks to real AWS.
     aws_endpoint_url: str | None = "http://localhost:4566"
     aws_region: str = "us-east-1"
     s3_bucket: str = "syllabi-uploads-dev"
     ses_sender: str = "no-reply@syllabi.local"
 
+    # --- auth ---
+    # Required, no default: a missing secret should stop the app at startup, not at first login.
+    jwt_secret: SecretStr
+    access_token_ttl_seconds: int = 15 * 60
+    refresh_token_ttl_days: int = 30
+    login_code_ttl_seconds: int = 10 * 60
+    login_code_max_attempts: int = 5
+
+    # --- pluggable backends ---
+    email_backend: Literal["console", "ses"] = "console"
+    rate_limit_backend: Literal["redis", "dynamodb"] = "redis"
+    dynamodb_rate_limit_table: str = "syllabi-rate-limits-dev"
+
+    @model_validator(mode="after")
+    def _check_secrets(self) -> Self:
+        # HS256 needs a long random key; 32+ chars (e.g. `openssl rand -hex 32`) blocks guessing.
+        if len(self.jwt_secret.get_secret_value()) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters")
+        return self
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        # Hosts like Neon hand out postgresql:// URLs; SQLAlchemy needs the psycopg 3 driver named.
+        if self.database_url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + self.database_url.removeprefix("postgresql://")
+        return self.database_url
+
 
 @lru_cache
 def get_settings() -> Settings:
     # Cached: parse env once per process, O(1) on every later call.
-    return Settings()
+    return Settings()  # required fields (JWT_SECRET) come from the environment

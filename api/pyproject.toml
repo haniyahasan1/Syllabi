@@ -7,6 +7,14 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pgvector>=0.3",
+    "pyjwt>=2.9",
+    "redis>=5.2",
+    "boto3>=1.35",
+    "email-validator>=2.2",
 ]
 
 [dependency-groups]
@@ -15,6 +23,7 @@ dev = [
     "httpx2>=2.18.1",     # required by FastAPI's TestClient
     "ruff>=0.8",
     "mypy>=1.13",
+    "boto3-stubs[dynamodb,ses]>=1.44.23",
 ]
 
 [tool.uv]
@@ -38,6 +47,8 @@ select = ["E", "F", "I", "B", "UP", "S", "PERF", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]   # assert is how pytest works
+# Migrations build DDL with f-strings, but only from constants defined in the file itself.
+"migrations/**" = ["S608"]
 
 # --- mypy: strict typing everywhere ---
 [tool.mypy]
