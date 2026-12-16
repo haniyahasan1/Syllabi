@@ -1,0 +1,54 @@
+{{- $c := dict "root" . "part" "redis" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "syllabi.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syllabi.labels" $c | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          # Rate-limit buckets and cached answers are short-lived by design: no disk
+          # persistence, so a restart simply starts every bucket full again.
+          args: ["--save", "", "--appendonly", "no"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  selector:
+    {{- include "syllabi.selector" $c | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

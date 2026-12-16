@@ -14,8 +14,10 @@ import json
 import logging
 import time
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
+from botocore.exceptions import BotoCoreError, ClientError
 from mypy_boto3_s3 import S3Client
 from mypy_boto3_sqs import SQSClient
 
@@ -81,6 +83,57 @@ def poll_once(
     return len(messages)
 
 
+# Kubernetes' probes check this file's age (deploy/helm/syllabi/templates/worker.yaml) with
+# a one-line `python -c`, so a probe never imports the app. Long polls return at least every
+# 20 s, so a file older than a few minutes means the loop is stuck, not just idle.
+HEARTBEAT_PATH = Path("/tmp/syllabi-worker-heartbeat")  # noqa: S108  (a liveness marker, no data)
+
+
+def beat(path: Path) -> None:
+    path.touch()  # O(1): updates the file's modified time
+
+
+def run_forever(
+    poll: Callable[[], object],
+    *,
+    heartbeat: Path = HEARTBEAT_PATH,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Poll forever. A failed poll is logged and retried; either way the heartbeat moves,
+    because the probe asks "is the loop running?", not "is SQS healthy?"."""
+    beat(heartbeat)  # connected to the queue: ready (the readiness probe sees the file)
+    while True:
+        try:
+            poll()
+        except Exception:
+            logger.exception("worker loop error; retrying shortly")
+            sleep(2)
+        beat(heartbeat)
+
+
+def wait_for_queue(
+    sqs: SQSClient,
+    name: str,
+    *,
+    attempts: int = 60,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """The queue's URL, retrying while SQS (LocalStack in a cluster) is still starting.
+
+    At most `attempts` tries, 2 s apart (2 minutes by default); then the last error is
+    raised and the container restarts, which Kubernetes reports as a crash to look at.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return sqs.get_queue_url(QueueName=name)["QueueUrl"]
+        except (BotoCoreError, ClientError) as exc:
+            if attempt == attempts:
+                raise
+            logger.info("queue not reachable yet (%s); retrying", type(exc).__name__)
+            sleep(2)
+    raise AssertionError("unreachable")  # the loop always returns or raises
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
@@ -93,7 +146,7 @@ def main() -> None:
     except AnthropicNotConfigured:
         extractor = None
         logger.warning("ANTHROPIC_API_KEY is not set: deadlines will not be extracted")
-    queue_url = sqs.get_queue_url(QueueName=settings.ingest_queue_name)["QueueUrl"]
+    queue_url = wait_for_queue(sqs, settings.ingest_queue_name)
 
     def handle(event: dict[str, Any]) -> None:
         process_event(
@@ -101,12 +154,7 @@ def main() -> None:
         )
 
     logger.info("ingestion worker listening on %s", settings.ingest_queue_name)
-    while True:
-        try:
-            poll_once(sqs, queue_url, handle)
-        except Exception:
-            logger.exception("worker loop error; retrying shortly")
-            time.sleep(2)
+    run_forever(lambda: poll_once(sqs, queue_url, handle))
 
 
 if __name__ == "__main__":

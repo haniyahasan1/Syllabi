@@ -1,0 +1,98 @@
+{{- if .Values.localstack.enabled }}
+{{- $c := dict "root" . "part" "localstack" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "syllabi.name" $c }}-init
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+data:
+  # LocalStack runs this once it's up: the bucket, the queue, and S3 -> SQS upload events
+  # (the cluster's stand-in for AWS's S3 -> Lambda trigger). See docker/localstack-init.sh.
+  init.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    BUCKET={{ .Values.aws.bucket | quote }}
+    QUEUE={{ .Values.aws.queue | quote }}
+    REGION={{ .Values.aws.region | quote }}
+    awslocal s3 mb "s3://$BUCKET"
+    # Private bucket, like production's.
+    awslocal s3api put-public-access-block --bucket "$BUCKET" \
+      --public-access-block-configuration \
+      BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+    # Visibility timeout > worst-case ingestion time: one message, one worker at a time.
+    awslocal sqs create-queue --queue-name "$QUEUE" --attributes VisibilityTimeout=120 > /dev/null
+    awslocal s3api put-bucket-notification-configuration --bucket "$BUCKET" \
+      --notification-configuration "{
+        \"QueueConfigurations\": [{
+          \"QueueArn\": \"arn:aws:sqs:$REGION:000000000000:$QUEUE\",
+          \"Events\": [\"s3:ObjectCreated:*\"],
+          \"Filter\": {\"Key\": {\"FilterRules\": [
+            {\"Name\": \"prefix\", \"Value\": \"users/\"},
+            {\"Name\": \"suffix\", \"Value\": \".pdf\"}
+          ]}}
+        }]
+      }"
+    touch /tmp/syllabi-ready   # the readiness probe waits for this
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "syllabi.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syllabi.labels" $c | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: localstack
+          image: {{ .Values.localstack.image }}
+          env:
+            - { name: SERVICES, value: "s3,sqs" }
+          ports:
+            - name: aws
+              containerPort: 4566
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/syllabi-ready"]
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /_localstack/health, port: aws }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.localstack.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: init
+              mountPath: /etc/localstack/init/ready.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: {{ include "syllabi.name" $c }}-init
+            defaultMode: 0755 # LocalStack runs the script directly
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  selector:
+    {{- include "syllabi.selector" $c | nindent 4 }}
+  ports:
+    - name: aws
+      port: 4566
+      targetPort: aws
+{{- end }}

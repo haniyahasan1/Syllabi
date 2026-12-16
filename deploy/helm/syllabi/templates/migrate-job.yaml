@@ -1,0 +1,40 @@
+{{- $c := dict "root" . "part" "migrate" -}}
+{{- /*
+`alembic upgrade head` once per install/upgrade (idempotent: at head it's a no-op).
+A plain Job, not a Helm hook: hooks run before or after *all* resources are ready, but the
+API only becomes ready once migrations have run. The revision in the name gives each
+upgrade a fresh Job (Job specs can't be changed in place). `helm install --wait-for-jobs`
+waits for it.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "syllabi.name" $c }}-{{ .Release.Revision }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "syllabi.labels" $c | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "syllabi.podSecurity" . | nindent 6 }}
+      initContainers:
+        # Wait for Postgres to accept connections, so the Job doesn't burn its retries.
+        - name: wait-for-postgres
+          image: {{ .Values.postgres.image }}
+          command: ["sh", "-c", "until pg_isready -h {{ include "syllabi.name" (dict "root" . "part" "postgres") }} -U syllabi -d syllabi; do sleep 2; done"]
+          {{- include "syllabi.containerSecurity" . | nindent 10 }}
+      containers:
+        - name: migrate
+          {{- include "syllabi.image" . | nindent 10 }}
+          command: ["python", "-m", "alembic", "-c", "/var/task/alembic.ini", "upgrade", "head"]
+          {{- include "syllabi.appEnv" . | nindent 10 }}
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          {{- include "syllabi.containerSecurity" . | nindent 10 }}
+      {{- include "syllabi.tmpVolume" . | nindent 6 }}

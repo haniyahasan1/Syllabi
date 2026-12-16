@@ -1,0 +1,9 @@
+apiVersion: v2
+name: syllabi
+description: >-
+  Syllabi on Kubernetes: the same container image as the AWS Lambda deploy, run as an API
+  Deployment and an ingestion-worker Deployment, with Postgres + pgvector, Redis and
+  (for self-contained clusters such as kind in CI) LocalStack standing in for S3 and SQS.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

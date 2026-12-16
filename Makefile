@@ -1,6 +1,6 @@
 # Syllabi developer commands. Run `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help setup services migrate dev down test e2e lint format eval eval-readme
+.PHONY: help setup services migrate dev down test e2e k8s lint format eval eval-readme
 
 help: ## List available commands
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -41,12 +41,18 @@ test: services ## Run API, MCP server, infra and web tests (API tests use the Do
 e2e: services ## Browser test of the first session (own ports, DB, bucket and queue; no AI cost)
 	cd web && npx playwright test
 
-lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
+k8s: ## Kubernetes test: kind cluster + Helm chart + cluster eval (free; needs kind, helm)
+	deploy/helm/kind-test.sh
+
+lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check, helm lint
 	cd api && uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run mypy app tests migrations
 	cd api && MYPYPATH=../evals uv run mypy ../evals
 	cd mcp && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 	cd infra && uv run ruff check . && uv run ruff format --check . && uv run mypy syllabi_infra tests app.py scripts
 	cd web && npm run typecheck
+	@# helm comes preinstalled on CI runners; locally it's optional (brew install helm).
+	@if command -v helm > /dev/null; then helm lint --strict --quiet deploy/helm/syllabi; \
+	  else echo "helm not installed: skipping chart lint"; fi
 
 format: ## Auto-fix lint issues and format Python code
 	cd api && uv run ruff check --fix . ../evals && uv run ruff format . ../evals
