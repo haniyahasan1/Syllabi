@@ -1,0 +1,32 @@
+{{- if and (eq .Values.ai.backend "claude") (not .Values.secrets.anthropicApiKey) }}
+{{- fail "ai.backend=claude needs secrets.anthropicApiKey and secrets.voyageApiKey" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "syllabi.name" (dict "root" . "part" "config") }}
+  labels:
+    {{- include "syllabi.labels" (dict "root" . "part" "config") | nindent 4 }}
+data:
+  # "dev" allows the file outbox and the offline stand-ins, which "prod" refuses.
+  APP_ENV: dev
+  REDIS_URL: redis://{{ include "syllabi.name" (dict "root" . "part" "redis") }}:6379/0
+  RATE_LIMIT_BACKEND: redis
+  ANSWER_CACHE_BACKEND: redis
+  AWS_REGION: {{ .Values.aws.region | quote }}
+  AWS_DEFAULT_REGION: {{ .Values.aws.region | quote }}
+  {{- if .Values.localstack.enabled }}
+  AWS_ENDPOINT_URL: http://{{ include "syllabi.name" (dict "root" . "part" "localstack") }}:4566
+  {{- else }}
+  AWS_ENDPOINT_URL: ""
+  {{- end }}
+  S3_BUCKET: {{ .Values.aws.bucket | quote }}
+  INGEST_QUEUE_NAME: {{ .Values.aws.queue | quote }}
+  EMAIL_BACKEND: {{ .Values.email.backend | quote }}
+  EMAIL_OUTBOX_PATH: /tmp/syllabi-outbox.jsonl
+  AI_BACKEND: {{ .Values.ai.backend | quote }}
+  EMBEDDING_BACKEND: {{ ternary "fake" "voyage" (eq .Values.ai.backend "fake") | quote }}
+  # Python can't write .pyc files to a read-only filesystem; don't try. Unbuffered output
+  # so logs reach `kubectl logs` immediately.
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"

@@ -20,8 +20,18 @@ CDK_QUALIFIER = "syllabi"
 
 class GithubDeployStack(cdk.Stack):
     def __init__(
-        self, scope: Construct, construct_id: str, *, repo: str, branch: str, **kwargs: object
+        self,
+        scope: Construct,
+        construct_id: str,
+        *,
+        repo: str,
+        subject_prefix: str,
+        branch: str,
+        **kwargs: object,
     ) -> None:
+        """`subject_prefix` is the start of the `sub` claim GitHub signs for this repo:
+        `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` prints it as
+        `sub_claim_prefix` (with immutable subjects on, it carries the owner and repo ids)."""
         super().__init__(scope, construct_id, **kwargs)  # type: ignore[arg-type]
 
         provider = iam.OidcProviderNative(
@@ -38,10 +48,11 @@ class GithubDeployStack(cdk.Stack):
                 provider.oidc_provider_arn,
                 conditions={
                     # Exact match: other repos, other branches, forks and pull requests
-                    # all get a different `sub` and are refused.
+                    # all get a different `sub` and are refused. The ids in the immutable
+                    # form also refuse a look-alike repo re-created under the same name.
                     "StringEquals": {
                         f"{GITHUB_ISSUER}:aud": "sts.amazonaws.com",
-                        f"{GITHUB_ISSUER}:sub": f"repo:{repo}:ref:refs/heads/{branch}",
+                        f"{GITHUB_ISSUER}:sub": f"{subject_prefix}:ref:refs/heads/{branch}",
                     }
                 },
             ),

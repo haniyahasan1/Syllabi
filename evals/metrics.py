@@ -10,6 +10,10 @@ from datetime import date
 
 from dataset import ExpectedDeadline, Question
 
+# Quality bars, shared by run.py (in-process) and cluster.py (over HTTP).
+CITATION_THRESHOLD = 0.85
+RECALL_THRESHOLD = 0.90
+
 # --- answers ---
 
 

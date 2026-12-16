@@ -10,6 +10,9 @@ from syllabi_infra.app_stack import SyllabiStack
 from syllabi_infra.github_stack import GithubDeployStack
 
 REPO = "haniyahasan1/Syllabi"
+# The `sub` prefix GitHub signs for this repo (immutable form: names plus numeric ids, which
+# are public). Look it up with: gh api repos/haniyahasan1/Syllabi/actions/oidc/customization/sub
+GITHUB_SUBJECT_PREFIX = "repo:haniyahasan1@167656348/Syllabi@1494430164"
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 
@@ -24,7 +27,14 @@ def required(name: str, hint: str) -> str:
 env = cdk.Environment(account=os.environ.get("CDK_DEFAULT_ACCOUNT"), region="us-east-1")
 app = cdk.App()
 
-GithubDeployStack(app, "SyllabiGithub", env=env, repo=REPO, branch="main")
+GithubDeployStack(
+    app,
+    "SyllabiGithub",
+    env=env,
+    repo=REPO,
+    subject_prefix=GITHUB_SUBJECT_PREFIX,
+    branch="main",
+)
 
 if not (WEB_DIST / "index.html").exists():
     sys.exit("web/dist is missing. Build the web app first: cd web && npm run build")

@@ -36,7 +36,15 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Template:
 @pytest.fixture(scope="module")
 def github_template() -> Template:
     app = cdk.App()
-    stack = GithubDeployStack(app, "GithubTest", env=ENV, repo="owner/repo", branch="main")
+    stack = GithubDeployStack(
+        app,
+        "GithubTest",
+        env=ENV,
+        repo="owner/repo",
+        # GitHub's immutable form: owner and repo names plus their numeric ids.
+        subject_prefix="repo:owner@111/repo@222",
+        branch="main",
+    )
     return Template.from_stack(stack)
 
 
@@ -270,7 +278,9 @@ def test_github_role_trusts_only_this_repo_and_branch(github_template: Template)
     assert statement["Action"] == "sts:AssumeRoleWithWebIdentity"
     assert statement["Condition"]["StringEquals"] == {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:owner/repo:ref:refs/heads/main",
+        # Matches what GitHub really sends for a repo with immutable subjects on; the old
+        # "repo:owner/repo:..." form was refused at deploy time (AssumeRoleWithWebIdentity).
+        "token.actions.githubusercontent.com:sub": "repo:owner@111/repo@222:ref:refs/heads/main",
     }
 
 

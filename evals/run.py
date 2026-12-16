@@ -34,9 +34,6 @@ RESULTS_DIR = EVALS_DIR / "results"
 README = REPO / "README.md"
 README_START, README_END = "<!-- eval:start -->", "<!-- eval:end -->"
 
-CITATION_THRESHOLD = 0.85
-RECALL_THRESHOLD = 0.90
-
 
 def configure_env(fake: bool) -> None:
     """Point the app at the eval database and bucket. Must run before any `app` import,
@@ -85,11 +82,12 @@ from app.extraction.validation import Term
 from app.ingestion.events import upload_key
 from app.ingestion.pipeline import ingest_document
 from app.models import Deadline, Document, User
-from fpdf import FPDF
 from sqlalchemy import create_engine, insert, make_url, select, text
 
 from dataset import QUESTIONS, SYLLABI, Question, Syllabus
 from metrics import (
+    CITATION_THRESHOLD,
+    RECALL_THRESHOLD,
     AnswerResult,
     CitedPage,
     Extracted,
@@ -100,23 +98,9 @@ from metrics import (
     score_extraction,
     total,
 )
+from pdfs import make_pdf
 
 # --- setup ---
-
-
-def make_pdf(pages: tuple[str, ...]) -> bytes:
-    """One PDF page per string; fails loudly if any text would spill onto an extra page,
-    since expected page numbers depend on it."""
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.set_font("Helvetica", size=10)
-    for page_text in pages:
-        pdf.add_page()
-        before = pdf.page_no()
-        pdf.multi_cell(0, 5, page_text)
-        if pdf.page_no() != before:
-            raise ValueError("a syllabus page doesn't fit on one PDF page")
-    return bytes(pdf.output())
 
 
 def fresh_database() -> None:

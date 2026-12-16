@@ -38,3 +38,6 @@ web/e2e/.generated/
 evals/results/
 .neon
 infra/cdk-outputs.json
+
+# --- kind cluster credentials (deploy/helm/kind-test.sh), local only ---
+deploy/helm/.kubeconfig

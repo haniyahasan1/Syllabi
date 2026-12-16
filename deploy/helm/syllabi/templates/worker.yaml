@@ -1,0 +1,43 @@
+{{- $c := dict "root" . "part" "ingestion-worker" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "syllabi.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syllabi.labels" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- include "syllabi.podSecurity" . | nindent 6 }}
+      containers:
+        - name: worker
+          {{- include "syllabi.image" . | nindent 10 }}
+          # On AWS, S3 invokes the ingestion Lambda; here the same process_event() code
+          # long-polls the SQS queue that S3 notifies (app/ingestion/worker.py).
+          command: ["python", "-m", "app.ingestion.worker"]
+          {{- include "syllabi.appEnv" . | nindent 10 }}
+          # The worker touches a heartbeat file after finding its queue and after every
+          # poll (at least every 20 s). The probe only checks the file's age: one tiny
+          # Python call, no app import. Ready = beat within 60 s; alive = within 180 s.
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/syllabi-worker-heartbeat') > 60)"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/syllabi-worker-heartbeat') > 180)"]
+            initialDelaySeconds: 150 # covers wait_for_queue's 2-minute retry window
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          {{- include "syllabi.containerSecurity" . | nindent 10 }}
+      {{- include "syllabi.tmpVolume" . | nindent 6 }}

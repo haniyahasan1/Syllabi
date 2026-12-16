@@ -1,0 +1,45 @@
+# Kubernetes integration (Milestone 9): proves the image AWS Lambda runs also runs on
+# Kubernetes. On every pull request: kind cluster -> helm install -> wait for every pod's
+# readiness probe and the migrate Job -> evals/cluster.py over HTTP (deploy/helm/kind-test.sh).
+#
+# Free and secret-free: the cluster uses the offline AI stand-ins, so it also works on
+# pull requests from forks, which never receive repository secrets.
+name: k8s
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the older, now-pointless run.
+concurrency:
+  group: k8s-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k8s-integration:
+    name: k8s-integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Check kind, helm and kubectl
+        run: |
+          # GitHub's Ubuntu image ships all three; install kind (checksum-verified) if not.
+          if ! command -v kind > /dev/null; then
+            v=v0.33.0; f=kind-linux-amd64
+            curl -fsSLO "https://kind.sigs.k8s.io/dl/$v/$f"
+            curl -fsSL "https://kind.sigs.k8s.io/dl/$v/$f.sha256sum" | sha256sum -c -
+            sudo install "$f" /usr/local/bin/kind
+          fi
+          kind version && helm version --short && kubectl version --client
+
+      - name: Install the eval's Python dependencies
+        run: cd api && uv sync --frozen
+
+      - name: kind cluster, helm install, cluster evaluation
+        run: deploy/helm/kind-test.sh

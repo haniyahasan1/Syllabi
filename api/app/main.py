@@ -1,22 +1,30 @@
 """FastAPI entry point."""
 
 import hmac
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from typing import Annotated
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.account.router import router as account_router
 from app.ask.router import router as ask_router
 from app.auth.router import router as auth_router
 from app.config import get_settings
+from app.db import get_db
 from app.deadlines.router import router as deadlines_router
 from app.documents.router import router as documents_router
 from app.extraction.router import router as extraction_router
 from app.mcp_api.router import router as mcp_router
 from app.ratelimit import RateLimitExceeded
 from app.tokens.router import router as tokens_router
+
+logger = logging.getLogger("syllabi.api")
 
 app = FastAPI(title="Syllabi API", version="0.1.0")
 app.include_router(auth_router)
@@ -74,3 +82,18 @@ async def rate_limited(_request: Request, exc: RateLimitExceeded) -> JSONRespons
 def health() -> dict[str, str]:
     # Liveness only: no DB call, so it stays fast and never fails because of a dependency.
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
+    """Readiness (Kubernetes readinessProbe): can this instance serve real requests?
+
+    One indexed single-row read, O(1). It touches no user data, only Alembic's version
+    table, so it also fails until migrations have run: a pod never takes traffic early.
+    """
+    try:
+        db.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+    except SQLAlchemyError as exc:
+        logger.warning("not ready: %s", type(exc).__name__)  # the type only, no details
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Not ready") from None
+    return {"status": "ready"}

@@ -1,0 +1,92 @@
+{{- $c := dict "root" . "part" "postgres" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "syllabi.name" $c }}-init
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+data:
+  # Runs once, when the volume is first created (same as docker/postgres-init.sql).
+  init.sql: |
+    CREATE EXTENSION IF NOT EXISTS vector;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  serviceName: {{ include "syllabi.name" $c }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "syllabi.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syllabi.labels" $c | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          env:
+            - { name: POSTGRES_USER, value: syllabi }
+            - { name: POSTGRES_DB, value: syllabi }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "syllabi.name" (dict "root" . "part" "secrets") }}
+                  key: POSTGRES_PASSWORD
+            # A subdirectory: some volume provisioners put lost+found at the mount root.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "syllabi", "-d", "syllabi"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "syllabi", "-d", "syllabi"]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: {{ include "syllabi.name" $c }}-init
+  # One persistent volume per pod: data survives pod restarts and rescheduling.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "syllabi.name" $c }}
+  labels:
+    {{- include "syllabi.labels" $c | nindent 4 }}
+spec:
+  selector:
+    {{- include "syllabi.selector" $c | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
