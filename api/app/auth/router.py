@@ -18,7 +18,8 @@ from app.auth.service import (
 )
 from app.config import Settings, get_settings
 from app.db import get_db
-from app.deps import CurrentUserId, EmailSenderDep, RateLimiterDep
+from app.deps import CurrentUserId, EmailSenderDep, RateLimiterDep, client_ip
+from app.email import EmailDeliveryError
 from app.models import User
 from app.ratelimit import enforce
 from app.ratelimit.rules import SIGNIN_CODE_PER_EMAIL, SIGNIN_CODE_PER_IP
@@ -30,12 +31,6 @@ REFRESH_COOKIE = "syllabi_refresh"
 
 DbDep = Annotated[Session, Depends(get_db)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-
-
-def _client_ip(request: Request) -> str:
-    # On Lambda, Mangum fills request.client from API Gateway's sourceIp. We deliberately
-    # ignore X-Forwarded-For: any client can set it, which would let them dodge the IP limit.
-    return request.client.host if request.client else "unknown"
 
 
 def _issue_tokens(response: Response, user_id: uuid.UUID, refresh: str, s: Settings) -> TokenOut:
@@ -62,11 +57,19 @@ def request_code(
     settings: SettingsDep,
 ) -> MessageOut:
     # Rate limits come first, before any database write or email is sent.
-    enforce(limiter, SIGNIN_CODE_PER_IP, _client_ip(request))
+    enforce(limiter, SIGNIN_CODE_PER_IP, client_ip(request))
     enforce(limiter, SIGNIN_CODE_PER_EMAIL, body.email)
 
     code = issue_login_code(db, body.email, settings)
-    sender.send_login_code(body.email, code)
+    try:
+        sender.send_login_code(body.email, code)
+    except EmailDeliveryError:
+        # Usually a temporary SES problem; the error carries no address, so nothing leaks.
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "We couldn't send the code right now. Please try again in a minute.",
+            headers={"Retry-After": "60"},
+        ) from None
     # Same reply for every address, so this endpoint can't reveal who has an account.
     return MessageOut(detail="If that address can receive email, a code is on its way.")
 

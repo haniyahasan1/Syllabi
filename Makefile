@@ -9,6 +9,7 @@ setup: ## Install Python and Node dependencies, create .env if missing
 	@test -f .env || cp .env.example .env
 	cd api && uv sync
 	cd mcp && uv sync
+	cd infra && uv sync
 	cd web && npm install
 
 services: ## Start Postgres, Redis and LocalStack and wait until healthy
@@ -29,11 +30,12 @@ dev: setup services migrate ## Start everything: services, API :8000, ingestion 
 down: ## Stop the Docker services (data volumes are kept)
 	docker compose down
 
-test: services ## Run API, MCP server and web tests (API tests use the Docker services)
+test: services ## Run API, MCP server, infra and web tests (API tests use the Docker services)
 	cd api && uv run pytest
 	cd evals && ../api/.venv/bin/python -m pytest -q -p no:cacheprovider .
 	cd api && uv run python ../evals/run.py --fake > /dev/null  # the eval harness runs end to end (free)
 	cd mcp && uv run pytest
+	cd infra && uv run pytest  # synthesized AWS templates (offline)
 	cd web && npm test
 
 e2e: services ## Browser test of the first session (own ports, DB, bucket and queue; no AI cost)
@@ -43,11 +45,13 @@ lint: ## ruff (lint + format check), mypy --strict, TypeScript type-check
 	cd api && uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run mypy app tests migrations
 	cd api && MYPYPATH=../evals uv run mypy ../evals
 	cd mcp && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
+	cd infra && uv run ruff check . && uv run ruff format --check . && uv run mypy syllabi_infra tests app.py scripts
 	cd web && npm run typecheck
 
 format: ## Auto-fix lint issues and format Python code
 	cd api && uv run ruff check --fix . ../evals && uv run ruff format . ../evals
 	cd mcp && uv run ruff check --fix . && uv run ruff format .
+	cd infra && uv run ruff check --fix . && uv run ruff format .
 
 eval: services ## Answer + extraction quality with real Claude/Voyage (~$2-3); fails below thresholds
 	cd api && uv run python ../evals/run.py

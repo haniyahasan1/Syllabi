@@ -10,7 +10,8 @@ import { findHighlightRanges, renderItem } from "../lib/highlight";
 import type { Ranges } from "../lib/highlight";
 
 // Must be set in the same module that renders <Document> (react-pdf docs).
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+// The legacy build (see vite.config.ts) supports older Safari; worker and library must match.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 interface Props {
   documentId: string;

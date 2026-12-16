@@ -1,11 +1,19 @@
 """Sending sign-in codes: printed to the console in dev, sent with Amazon SES in production."""
 
 import json
+import logging
 import threading
 from pathlib import Path
 from typing import Protocol
 
+from botocore.exceptions import BotoCoreError, ClientError
 from mypy_boto3_ses import SESClient
+
+logger = logging.getLogger("syllabi.email")
+
+
+class EmailDeliveryError(Exception):
+    """A sign-in email could not be sent. Carries only an error code, never an address."""
 
 
 class EmailSender(Protocol):
@@ -51,11 +59,22 @@ class SesEmailSender:
             f"Your Syllabi sign-in code is {code}.\n\n"
             "It expires in 10 minutes. If you didn't ask for it, you can ignore this email."
         )
-        self._client.send_email(
-            Source=self._sender,
-            Destination={"ToAddresses": [email]},
-            Message={
-                "Subject": {"Data": f"{code} is your Syllabi sign-in code"},
-                "Body": {"Text": {"Data": body}},
-            },
-        )
+        try:
+            self._client.send_email(
+                Source=self._sender,
+                Destination={"ToAddresses": [email]},
+                Message={
+                    "Subject": {"Data": f"{code} is your Syllabi sign-in code"},
+                    "Body": {"Text": {"Data": body}},
+                },
+            )
+        except (BotoCoreError, ClientError) as exc:
+            # SES messages quote the addresses ("Email address is not verified: ..."), so
+            # keep only the error code, and `from None` drops the original from tracebacks.
+            error_code = (
+                exc.response.get("Error", {}).get("Code", "ClientError")
+                if isinstance(exc, ClientError)
+                else type(exc).__name__
+            )
+            logger.warning("sign-in email not sent: %s", error_code)
+            raise EmailDeliveryError(error_code) from None

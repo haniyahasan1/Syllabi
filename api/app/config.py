@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     email_outbox_path: Path = Path("/tmp/syllabi-outbox.jsonl")  # noqa: S108  (dev/test only)
     rate_limit_backend: Literal["redis", "dynamodb"] = "redis"
     dynamodb_rate_limit_table: str = "syllabi-rate-limits-dev"
+    # The 10-minute answer cache. Lambda has no Redis, so on AWS it lives in DynamoDB.
+    answer_cache_backend: Literal["redis", "dynamodb"] = "redis"
+    dynamodb_answer_cache_table: str = "syllabi-answer-cache-dev"
+
+    # --- running behind CloudFront (AWS) ---
+    # CloudFront adds this secret as an `x-origin-verify` header. When it is set, requests
+    # without it are refused, so nobody can skip CloudFront by calling API Gateway directly,
+    # and the client IP can be taken from CloudFront's viewer-address header.
+    origin_verify_secret: SecretStr | None = None
 
     # --- ingestion ---
     # "fake" gives deterministic offline vectors (tests, or dev without a key).
@@ -54,7 +63,10 @@ class Settings(BaseSettings):
     # Optional at startup so tests and ingestion-only processes run without it; /ask returns
     # 503 if it's missing. Create a key at https://platform.claude.com.
     anthropic_api_key: SecretStr | None = None
-    anthropic_model: str = "claude-opus-5-5"
+    # Sonnet 5.5: half Opus 5.5's price per token, and strong enough for cited answers
+    # and deadline extraction. Every setting the app sends (adaptive thinking, effort,
+    # server-side fallbacks, search-result citations, auto tool use) works on it.
+    anthropic_model: str = "claude-sonnet-5-5"
     # "fake" swaps Claude for simple offline stand-ins (dev without a key, browser tests).
     ai_backend: Literal["claude", "fake"] = "claude"
 
@@ -78,6 +90,8 @@ class Settings(BaseSettings):
                 raise ValueError("AI_BACKEND must be 'claude' in production")
             if self.email_backend == "file":
                 raise ValueError("EMAIL_BACKEND=file is not allowed in production")
+            # LocalStack is a dev tool; production always talks to real AWS with its role.
+            self.aws_endpoint_url = None
         return self
 
     @property

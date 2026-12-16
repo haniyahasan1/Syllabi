@@ -11,7 +11,7 @@ from typing import Annotated
 
 import jwt
 import redis
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mypy_boto3_s3 import S3Client
 from sqlalchemy import select, update
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.ai_fakes import FakeAnswerer
 from app.anthropic_client import AnthropicNotConfigured, get_anthropic_client
 from app.ask.answerer import Answerer, ClaudeAnswerer
-from app.ask.cache import AnswerCache, RedisAnswerCache
+from app.ask.cache import AnswerCache, DynamoDBAnswerCache, RedisAnswerCache
 from app.aws import dynamodb_client, s3_client, ses_client, sqs_client
 from app.config import get_settings
 from app.db import get_db, user_session
@@ -160,8 +160,29 @@ def get_answerer() -> Answerer:
         ) from exc
 
 
+@lru_cache
 def get_answer_cache() -> AnswerCache:
+    # Built once per process, like the rate limiter.
+    s = get_settings()
+    if s.answer_cache_backend == "dynamodb":
+        return DynamoDBAnswerCache(dynamodb_client(), s.dynamodb_answer_cache_table)
     return RedisAnswerCache(get_redis())
+
+
+def client_ip(request: Request) -> str:
+    """The caller's IP address, for per-IP rate limits.
+
+    Behind CloudFront (origin secret set), every request that reaches us passed the origin
+    check in main.py, so it came through CloudFront, whose viewer-request function always
+    overwrites `x-viewer-ip` with the address it saw (infra/syllabi_infra/functions/). A value
+    the client sent itself never survives. Otherwise we use the socket address and ignore
+    headers like X-Forwarded-For, which any client can forge.
+    """
+    if get_settings().origin_verify_secret is not None:
+        viewer = request.headers.get("x-viewer-ip")
+        if viewer:
+            return viewer
+    return request.client.host if request.client else "unknown"
 
 
 @lru_cache

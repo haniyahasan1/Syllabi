@@ -8,6 +8,15 @@ const port = Number(process.env.SYLLABI_WEB_PORT ?? 5173);
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // pdf.js's default build assumes the newest browser features (it crashes on Safari 17
+    // with "Can't find variable: Iterator"). Its legacy build carries the missing pieces,
+    // so react-pdf's imports are pointed there. Exact matches only (^...$), nothing else moves.
+    alias: [
+      { find: /^pdfjs-dist$/, replacement: "pdfjs-dist/legacy/build/pdf.mjs" },
+      { find: /^pdfjs-dist\/web\/pdf_viewer\.mjs$/, replacement: "pdfjs-dist/legacy/web/pdf_viewer.mjs" },
+    ],
+  },
   server: {
     port,
     strictPort: true,

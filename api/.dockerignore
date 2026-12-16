@@ -1,0 +1,11 @@
+# Keep the image small and free of anything local: only app/, migrations/ and the
+# dependency files are copied in. Never ship .env files or caches.
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+.env
+.env.*

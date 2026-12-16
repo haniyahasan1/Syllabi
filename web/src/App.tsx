@@ -1,4 +1,4 @@
-// App root: data cache, session, and the routes for the four screens plus sign-in.
+// App root: data cache, session, and the routes for the five screens plus sign-in.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { Layout } from "./components/Layout";
 import { AskPage } from "./pages/AskPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CoursesPage } from "./pages/CoursesPage";
+import { OverviewPage } from "./pages/OverviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignInPage } from "./pages/SignInPage";
 
@@ -17,14 +18,14 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/courses" replace /> },
+      { index: true, element: <OverviewPage /> },
       { path: "courses", element: <CoursesPage /> },
       { path: "ask", element: <AskPage /> },
       { path: "calendar", element: <CalendarPage /> },
       { path: "settings", element: <SettingsPage /> },
     ],
   },
-  { path: "*", element: <Navigate to="/courses" replace /> },
+  { path: "*", element: <Navigate to="/" replace /> },
 ]);
 
 export function makeQueryClient(): QueryClient {

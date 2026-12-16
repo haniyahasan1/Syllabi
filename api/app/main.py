@@ -1,5 +1,6 @@
 """FastAPI entry point."""
 
+import hmac
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -9,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.account.router import router as account_router
 from app.ask.router import router as ask_router
 from app.auth.router import router as auth_router
+from app.config import get_settings
 from app.deadlines.router import router as deadlines_router
 from app.documents.router import router as documents_router
 from app.extraction.router import router as extraction_router
@@ -25,6 +27,22 @@ app.include_router(deadlines_router)
 app.include_router(account_router)
 app.include_router(tokens_router)
 app.include_router(mcp_router)
+
+
+@app.middleware("http")
+async def require_cloudfront(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    # On AWS, only CloudFront knows this secret. Refusing everything else means API Gateway's
+    # own URL is useless to an attacker: they can't skip CloudFront's protections or forge
+    # the viewer-address header we use for per-IP rate limits. Off when no secret is set.
+    secret = get_settings().origin_verify_secret
+    if secret is not None:
+        sent = request.headers.get("x-origin-verify", "")
+        # compare_digest takes the same time whatever matches, so timing can't leak the secret.
+        if not hmac.compare_digest(sent.encode(), secret.get_secret_value().encode()):
+            return JSONResponse(status_code=403, content={"detail": "Forbidden"})
+    return await call_next(request)
 
 
 @app.middleware("http")

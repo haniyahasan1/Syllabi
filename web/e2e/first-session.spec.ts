@@ -32,14 +32,19 @@ test("first session: sign in, upload, confirm a deadline, ask, open a citation",
   await expect.poll(() => (code = latestCode("m***@example.edu"))).toBeTruthy();
   await page.getByLabel("Sign-in code").fill(code ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Courses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Your semester,\s*sorted\./ })).toBeVisible();
+  await expectAccessible(page, "overview");
 
-  // 2. Upload a syllabus straight to S3; the card goes Processing -> Ready -> deadlines found.
-  await page.getByLabel("Course name").fill("PSYC 1010");
-  await page.locator("#file").setInputFiles(SYLLABUS_PDF);
+  // 2. Upload a syllabus straight to S3 from the top-bar pop-up; My syllabi then shows
+  //    Processing -> Ready -> deadlines found.
   await page.getByRole("button", { name: "Upload syllabus" }).click();
+  const upload = page.getByRole("dialog", { name: "Upload a syllabus" });
+  await upload.locator("#file").setInputFiles(SYLLABUS_PDF);
+  await upload.getByLabel("Course name").fill("PSYC 1010");
+  await upload.getByRole("button", { name: "Add syllabus" }).click();
+  await expect(page.getByRole("heading", { name: "My syllabi" })).toBeVisible();
   await expect(page.getByText("Ready · 2 deadlines found")).toBeVisible({ timeout: 60_000 });
-  await expectAccessible(page, "courses");
+  await expectAccessible(page, "my syllabi");
 
   // 3. Review and confirm a deadline on the calendar.
   await page.getByRole("link", { name: "Calendar" }).click();
@@ -50,7 +55,7 @@ test("first session: sign in, upload, confirm a deadline, ask, open a citation",
   await expectAccessible(page, "calendar");
 
   // 4. Ask a question; the answer cites the syllabus.
-  await page.getByRole("link", { name: "Ask" }).click();
+  await page.getByRole("link", { name: "Ask Syllabi" }).click();
   await page.getByLabel("Your question").fill("When is the midterm exam?");
   await page.getByRole("button", { name: "Ask" }).click();
   await expect(page.locator(".answer")).toContainText("The midterm exam is on");

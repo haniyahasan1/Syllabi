@@ -36,3 +36,5 @@ web/e2e/.generated/
 
 # --- Eval run outputs (the summary table lives in README.md) ---
 evals/results/
+.neon
+infra/cdk-outputs.json

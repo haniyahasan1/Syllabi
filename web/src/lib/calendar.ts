@@ -43,3 +43,30 @@ export function groupByDate<T extends { due_date: string }>(items: T[]): Map<str
   }
   return byDate;
 }
+
+/** Today as "YYYY-MM-DD" in the student's own time zone. */
+export function todayIso(now = new Date()): string {
+  return isoDate(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/** "2027-01-30" + 3 -> "2027-02-02". Built from local parts, so no time-zone drift. */
+export function addDays(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days);
+  return isoDate(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Deadlines due today or later, soonest first, at most `limit`. O(n log n) for the sort.
+ * ISO dates compare correctly as plain strings. */
+export function upcomingDeadlines<T extends { due_date: string }>(items: T[], today: string, limit: number): T[] {
+  return items
+    .filter((d) => d.due_date >= today)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))
+    .slice(0, limit);
+}
+
+/** How many deadlines fall from today through the next `days` days. O(n). */
+export function countWithinDays<T extends { due_date: string }>(items: T[], today: string, days: number): number {
+  const last = addDays(today, days);
+  return items.filter((d) => d.due_date >= today && d.due_date <= last).length;
+}

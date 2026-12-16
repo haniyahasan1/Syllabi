@@ -1,24 +1,11 @@
 # Answer and extraction quality, measured with real Claude and Voyage calls.
 # Each run costs roughly $2-3, so it runs only when code that affects quality changes
 # (retrieval, prompts, ingestion, extraction, the eval set), plus on demand from the
-# Actions tab ("Run workflow").
+# Actions tab ("Run workflow"). This file covers pull requests; on main, deploy.yml runs
+# the same eval (same paths) before deploying.
 name: eval
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "api/app/ask/**"
-      - "api/app/extraction/**"
-      - "api/app/ingestion/**"
-      - "api/app/embeddings.py"
-      - "api/app/anthropic_client.py"
-      - "api/app/config.py"
-      - "api/migrations/**"
-      - "api/pyproject.toml"
-      - "api/uv.lock"
-      - "evals/**"
-      - ".github/workflows/eval.yml"
   pull_request:
     paths:
       - "api/app/ask/**"

@@ -30,3 +30,30 @@ export function monthName(month0: number): string {
 export function formatTimestamp(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 }
+
+export type CourseTone = "purple" | "green" | "orange";
+const TONES: CourseTone[] = ["purple", "green", "orange"];
+
+/** A stable colour per course name, so a course looks the same on every screen. O(name length). */
+export function courseTone(courseName: string): CourseTone {
+  let hash = 0;
+  for (const ch of courseName) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return TONES[hash % TONES.length] ?? "purple";
+}
+
+/** "maya@example.edu" -> "m***@example.edu": enough to recognise, not enough to read off a screen. */
+export function maskEmail(email: string): string {
+  const [local = "", domain = ""] = email.split("@");
+  return `${local.slice(0, 1)}***@${domain}`;
+}
+
+/** "Spring 2027" (Jan–May), "Summer 2027" (Jun–Aug) or "Fall 2027" (Sep–Dec). */
+export function termName(now = new Date()): string {
+  const m = now.getMonth();
+  return `${m < 5 ? "Spring" : m < 8 ? "Summer" : "Fall"} ${now.getFullYear()}`;
+}
+
+/** "2027-03-05" -> "Mar". */
+export function shortMonth(iso: string): string {
+  return monthName(Number(iso.slice(5, 7)) - 1).slice(0, 3);
+}

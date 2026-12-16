@@ -63,4 +63,12 @@ awslocal dynamodb create-table --table-name syllabi-rate-limits-dev \
 awslocal dynamodb update-time-to-live --table-name syllabi-rate-limits-dev \
   --time-to-live-specification Enabled=true,AttributeName=expires_at > /dev/null
 
+# The 10-minute answer cache when ANSWER_CACHE_BACKEND=dynamodb (the AWS setup).
+awslocal dynamodb create-table --table-name syllabi-answer-cache-dev \
+  --attribute-definitions AttributeName=pk,AttributeType=S \
+  --key-schema AttributeName=pk,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST > /dev/null
+awslocal dynamodb update-time-to-live --table-name syllabi-answer-cache-dev \
+  --time-to-live-specification Enabled=true,AttributeName=expires_at > /dev/null
+
 touch /tmp/syllabi-ready   # signals the healthcheck that setup is complete

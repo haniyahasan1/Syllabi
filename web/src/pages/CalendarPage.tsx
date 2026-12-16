@@ -8,6 +8,7 @@ import { useDeadlines, useDeleteDeadline, useUpdateDeadline } from "../api/hooks
 import type { Deadline } from "../api/types";
 import { CitationDialog } from "../components/CitationDialog";
 import type { CitationTarget } from "../components/CitationDialog";
+import { Icon } from "../components/Icon";
 import { ErrorNotice } from "../components/Notice";
 import { groupByDate, monthGrid } from "../lib/calendar";
 import { formatDate, monthName } from "../lib/format";
@@ -46,8 +47,11 @@ export function CalendarPage() {
 
   return (
     <section aria-labelledby="calendar-heading">
-      <div className="row spread">
-        <h1 id="calendar-heading">Calendar</h1>
+      <div className="page-head">
+        <div>
+          <h1 id="calendar-heading">Calendar</h1>
+          <p className="page-lead muted">Every assignment, exam and quiz found in your syllabi.</p>
+        </div>
         <button
           type="button"
           className="secondary"
@@ -69,17 +73,26 @@ export function CalendarPage() {
         </p>
       )}
 
-      <div className="card">
-        <div className="row spread">
-          <button type="button" className="secondary" onClick={() => step(-1)} aria-label="Previous month">
-            ←
-          </button>
+      <div className="panel month-panel">
+        <div className="month-head">
           <h2 aria-live="polite">
             {monthName(shown.month0)} {shown.year}
           </h2>
-          <button type="button" className="secondary" onClick={() => step(1)} aria-label="Next month">
-            →
-          </button>
+          <div className="row">
+            <button type="button" className="icon-button" onClick={() => step(-1)} aria-label="Previous month">
+              <Icon name="back" />
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setMonth({ year: today.getFullYear(), month0: today.getMonth() })}
+            >
+              Today
+            </button>
+            <button type="button" className="icon-button" onClick={() => step(1)} aria-label="Next month">
+              <Icon name="chevron" />
+            </button>
+          </div>
         </div>
         <table className="month">
           <thead>
@@ -95,7 +108,10 @@ export function CalendarPage() {
             {weeks.map((week) => (
               <tr key={week[0]?.iso}>
                 {week.map((cell) => (
-                  <td key={cell.iso} className={cell.inMonth ? "" : "outside"}>
+                  <td
+                    key={cell.iso}
+                    className={[cell.inMonth ? "" : "outside", cell.iso === todayIso ? "today" : ""].join(" ").trim() || undefined}
+                  >
                     <span className="day">{cell.day}</span>
                     {(byDate.get(cell.iso) ?? []).map((d) => (
                       <span key={d.id} className={`chip chip-${tone(d)}`} title={`${d.course_name}: ${d.title}`}>
@@ -110,7 +126,7 @@ export function CalendarPage() {
         </table>
       </div>
 
-      <h2>All deadlines</h2>
+      <h2 className="list-heading">All deadlines</h2>
       {items.length === 0 && <p className="muted">No deadlines yet. They appear here after you upload a syllabus.</p>}
       <ul className="deadline-list">
         {items.map((d) => (
@@ -164,7 +180,7 @@ function DeadlineRow({ deadline: d, onOpenSource }: { deadline: Deadline; onOpen
             onChange={(e) => setWeight(e.target.value)}
           />
           <div className="row">
-            <button type="submit" disabled={update.isPending}>
+            <button type="submit" className="primary" disabled={update.isPending}>
               Save
             </button>
             <button type="button" className="secondary" onClick={() => setEditing(false)}>
@@ -193,6 +209,7 @@ function DeadlineRow({ deadline: d, onOpenSource }: { deadline: Deadline; onOpen
             {d.status === "unconfirmed" && (
               <button
                 type="button"
+                className="primary"
                 onClick={() => update.mutate({ id: d.id, changes: { status: "confirmed" } })}
                 disabled={update.isPending}
                 aria-label={`Confirm ${d.title}`}

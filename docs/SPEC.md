@@ -22,22 +22,23 @@ The result: one place to ask about any course, with every answer checkable again
 
 ## User interface and user flow
 
-Syllabi has four screens, reached from a left sidebar: **Courses**, **Ask**, **Calendar**, and **Settings**.
+Syllabi has five screens, reached from a left sidebar: **Overview**, **My syllabi**, **Ask Syllabi**, **Calendar**, and **Settings**. The visual design follows the "Syllabi Study Dashboard" Figma template: a white sidebar, a top bar with an **Upload syllabus** button that opens an upload pop-up from any screen, purple accents and the Manrope font (served by the app itself, never from a third-party font host).
 
 | Screen | What the user sees | What they can do |
 |---|---|---|
 | Sign in | Email field, then a one-time code field | Sign in with a 6-digit code sent by email (no password to store) |
-| Courses | A card per course: name, uploaded syllabus, status (Processing, Ready, Failed) | Upload a PDF by drag-and-drop, rename a course, delete a course and all its data |
-| Ask | A chat box, a course filter, answers with numbered citations | Ask a question; click a citation to open the PDF at that page |
+| Overview | A welcome banner, the first three syllabi, the next three deadlines and a count for the next 7 days | Jump to any screen, open a deadline's source page, upload a syllabus |
+| My syllabi | A row per course: name, uploaded syllabus, status (Processing, Ready, Failed) | Upload a PDF by drag-and-drop, rename a course, delete a course and all its data |
+| Ask Syllabi | A chat box, a course filter, answers with numbered citations | Ask a question; click a citation to open the PDF at that page |
 | Calendar | A month view and a list of deadlines with course, date, weight, and source page | Confirm, edit, or delete an extracted deadline; export to .ics for Google Calendar |
 | Settings | Account email, data controls, usage this hour | Download all their data, delete their account permanently |
 
 ### A student's first session
 
 1. **Sign in.** Maya enters her university email and types the 6-digit code she receives.
-2. **Upload.** On Courses, she drags in five syllabus PDFs. Each card shows "Processing" with a spinner, then flips to "Ready" within about 30 seconds.
+2. **Upload.** She lands on Overview, clicks **Upload syllabus** and drags in five syllabus PDFs. On My syllabi, each row shows "Processing", then flips to "Ready" within about 30 seconds.
 3. **Review deadlines.** A banner says "14 deadlines found." On Calendar, each extracted item is marked *Unconfirmed* with its source page. She fixes one wrong date and confirms the rest.
-4. **Ask.** On Ask, she types "What's on the CS 2210 midterm and how much is it worth?" The answer appears in a few seconds with citations [1] and [2].
+4. **Ask.** On Ask Syllabi, she types "What's on the CS 2210 midterm and how much is it worth?" The answer appears in a few seconds with citations [1] and [2].
 5. **Check the source.** She clicks [1]; the PDF viewer opens to page 3 with the matching passage highlighted.
 6. **Export.** She exports the calendar as an .ics file and adds it to Google Calendar.
 

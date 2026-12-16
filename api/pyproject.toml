@@ -18,6 +18,10 @@ dependencies = [
     "httpx2>=2.18",
     "pypdf>=5.1",
     "anthropic>=1.0",
+    "mangum>=0.19",
+    # Type hints for boto3 clients. A runtime dependency, not dev-only: FastAPI reads
+    # parameter annotations (e.g. S3Client) while the app runs. Pure Python, tiny.
+    "boto3-stubs[dynamodb,s3,ses,sqs]>=1.44.23",
 ]
 
 [dependency-groups]
@@ -26,7 +30,6 @@ dev = [
     # (httpx2, which FastAPI's TestClient needs, is now a runtime dependency)
     "ruff>=0.8",
     "mypy>=1.13",
-    "boto3-stubs[dynamodb,s3,ses,sqs]>=1.44.23",
     "fpdf2>=2.8",
 ]
 
