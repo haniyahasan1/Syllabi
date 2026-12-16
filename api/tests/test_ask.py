@@ -14,6 +14,7 @@ from typing import Any, cast
 
 import pytest
 from anthropic.types.beta import BetaMessage
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, update
 from sqlalchemy.orm import Session
@@ -303,6 +304,28 @@ def test_31st_question_in_an_hour_returns_429(
     assert r.status_code == 429
     assert 0 < int(r.headers["Retry-After"]) <= 3600
     assert len(answerer.calls) == 30  # the limit is checked before any model call
+
+
+def test_rate_limit_is_checked_before_the_answerer_is_even_built(
+    ask_client: TestClient, db: Session, user_id: uuid.UUID, auth_headers: Headers
+) -> None:
+    """Over-limit means 429, even on a server whose AI client can't be set up.
+
+    Regression: the answerer dependency used to run first, so CI (no Anthropic key)
+    answered an over-limit user with 503 instead of 429.
+    """
+    seed(db, user_id, "CS 2210", CS2210)
+    headers = auth_headers(user_id)
+    for i in range(30):
+        assert ask(ask_client, headers, f"When is the midterm exam? ({i})").status_code == 200
+
+    def unconfigured() -> None:
+        raise HTTPException(503, "Answering is not configured on this server.")
+
+    app.dependency_overrides[get_answerer] = unconfigured
+    r = ask(ask_client, headers, "When is the midterm exam? (31)")
+
+    assert r.status_code == 429
 
 
 # --- citation validation ---

@@ -3,7 +3,7 @@
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.ask.answerer import AnswerUnavailable
 from app.ask.cache import cache_key, document_set_fingerprint
@@ -33,19 +33,24 @@ _BUSY = HTTPException(
 )
 
 
-@router.post("")
+def _rate_limit(user_id: CurrentUserId, limiter: RateLimiterDep) -> None:
+    # O(1). A route-level dependency, which FastAPI resolves before the endpoint's own
+    # parameters: an over-limit request gets 429 before the DB session, embedder or Claude
+    # client is even built (and never a misleading 503 from one of them).
+    enforce(limiter, ASK_PER_USER, str(user_id))
+
+
+@router.post("", dependencies=[Depends(_rate_limit)])
 def ask(
     body: AskIn,
     user_id: CurrentUserId,
     db: UserDbDep,
-    limiter: RateLimiterDep,
     embedder: EmbedderDep,
     answerer: AnswererDep,
     cache: AnswerCacheDep,
 ) -> AskOut:
     started = time.perf_counter()
-    # 1. Rate limit first, O(1): an over-limit request costs no DB, embedding or model call.
-    enforce(limiter, ASK_PER_USER, str(user_id))
+    # 1. The rate limit already ran (_rate_limit above).
 
     # 2. Nothing processed yet? Then nothing can be found, and nothing needs embedding.
     fingerprint = document_set_fingerprint(db, user_id)
